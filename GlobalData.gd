@@ -3,7 +3,7 @@ extends Node
 var username: String = "Guest"
 var kills: int = 0
 var deaths: int = 0
-var is_admin: bool = true 
+var is_admin: bool = false
 
 # MULTIPLAYER FAST TRAVEL MEMORY
 var target_scene: String = "res://main.tscn"
@@ -94,8 +94,12 @@ func _on_ad_show_failed(error):
 func _on_ad_closed():
 	print("[AdMob] Ad dismissed by user.")
 	rewarded_ad = null
-	# Do not wipe active_reward_code here to prevent race conditions with reward listeners
-	get_tree().create_timer(1.0).timeout.connect(func(): active_reward_code = "")
+	# Only clear the code that just finished, so a newly started ad isn't wiped
+	var finished_code = active_reward_code
+	get_tree().create_timer(1.0).timeout.connect(func():
+		if active_reward_code == finished_code:
+			active_reward_code = ""
+	)
 	_load_ad()
 
 # ANY SCRIPT (Phone or Menu) CAN CALL THIS
@@ -115,6 +119,9 @@ func play_ad_for_code(code: String):
 				_init_admob()
 
 func _show_ad():
+	if rewarded_ad == null:
+		_load_ad()
+		return
 	active_reward_code = pending_code
 	pending_code = ""
 	
@@ -155,6 +162,9 @@ func _on_reward_earned(rewarded_item):
 			save_data()
 				
 		"7771", "7772", "7773", "7774":
+			# Avoid double-spawning if NetworkManager is already listening to reward_ad_completed
+			if not reward_ad_completed.get_connections().is_empty():
+				return
 			var car_paths = {
 				"7771": "res://cube_car.tscn",
 				"7772": "res://Rangerover.tscn",
@@ -209,6 +219,11 @@ func _get_local_player() -> Node:
 # EXTREME MOBILE PERFORMANCE BOOSTER
 # ==========================================
 func apply_mobile_optimizations():
+	if DisplayServer.get_name() == "headless":
+		return
+	var vp = get_viewport()
+	if not vp:
+		return
 	# Cap frames to prevent thermal throttling
 	Engine.max_fps = 60
 	
@@ -225,7 +240,7 @@ func apply_mobile_optimizations():
 	Engine.physics_ticks_per_second = 30
 	
 	# Strip heavy world environment effects
-	var env = get_viewport().world_3d.fallback_environment
+	var env = vp.world_3d.fallback_environment if vp.world_3d else null
 	if env:
 		env.glow_enabled = false
 		env.ssao_enabled = false

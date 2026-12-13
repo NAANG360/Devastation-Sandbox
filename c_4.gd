@@ -3,6 +3,7 @@ extends RigidBody3D
 @onready var blast_zone = find_child("BlastZone", true, false)
 var is_stuck = false
 var is_detonated = false # New flag to track if it's currently on fire
+var fire_rpc_cooldown: float = 0.0
 
 func _ready():
 	contact_monitor = true
@@ -21,11 +22,14 @@ func _on_body_entered(body):
 	set_deferred("freeze", true) 
 
 func _physics_process(delta):
-	# FIRE HAZARD: Burn any players standing in the blast zone!
+	# FIRE HAZARD: Burn any players standing in the blast zone (throttled to avoid RPC flood)!
 	if is_detonated and is_instance_valid(blast_zone):
-		for body in blast_zone.get_overlapping_bodies():
-			if body is CharacterBody3D and body.has_method("rpc_catch_fire"):
-				body.rpc("rpc_catch_fire")
+		fire_rpc_cooldown -= delta
+		if fire_rpc_cooldown <= 0.0:
+			fire_rpc_cooldown = 0.5
+			for body in blast_zone.get_overlapping_bodies():
+				if body is CharacterBody3D and body.has_method("rpc_catch_fire"):
+					body.rpc("rpc_catch_fire")
 	
 	if is_stuck or is_detonated: return
 	
@@ -47,8 +51,11 @@ func rpc_detonate():
 	if is_detonated: return
 	is_detonated = true
 	
-	# 1. Hide the physical C4 block so it looks like it was destroyed
-	visible = false
+	# 1. Hide only the physical C4 meshes so child fire effects remain visible!
+	set_deferred("freeze", true)
+	for child in get_children():
+		if child is VisualInstance3D:
+			child.visible = false
 	
 	# 2. INSTANT VISUAL EXPLOSION
 	var flash = OmniLight3D.new()
@@ -88,8 +95,8 @@ func rpc_detonate():
 			
 			if victim.has_method("take_damage"): victim.take_damage(200.0)
 			
-			if victim is CharacterBody3D: 
-				victim.global_position += (blast_dir * 30.0 * 0.016)
+			if victim is CharacterBody3D:
+				victim.velocity += blast_dir * 25.0
 			elif victim is RigidBody3D or victim is VehicleBody3D: 
 				victim.apply_central_impulse(blast_dir * 250.0 * victim.mass)
 			
@@ -112,5 +119,6 @@ func rpc_detonate():
 	fade_fire.tween_interval(5.0) # Stay burning for 5 seconds
 	fade_fire.tween_property(f_mat, "albedo_color:a", 0.0, 1.0) # Fade out smoothly
 	
-	await get_tree().create_timer(6.0).timeout
+	if is_inside_tree():
+		await get_tree().create_timer(6.0).timeout
 	queue_free() # Finally delete the C4 entirely

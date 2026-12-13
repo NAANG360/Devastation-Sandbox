@@ -31,9 +31,11 @@ func update_fragment_appearance():
 	var target_color = data["color"]
 	var mat = $CSGPolygon3D.material
 	if mat is StandardMaterial3D:
+		mat = mat.duplicate()
 		mat.albedo_color = target_color
-		mat.albedo_color.a = 0.6 
+		mat.albedo_color.a = 0.6
 		mat.emission = target_color
+		$CSGPolygon3D.material = mat
 	$OmniLight3D.light_color = target_color
 
 func _on_body_entered(body):

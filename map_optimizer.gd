@@ -29,7 +29,8 @@ func _optimize_map() -> void:
 	# Iterative loop to scan every single object in the city
 	while not stack.is_empty(): 
 		# FIX: Explicitly typed as Node so the compiler doesn't complain about Variant
-		var node: Node = stack.pop_back() 
+		var node: Node = stack.pop_back()
+		if not is_instance_valid(node): continue
 		for child in node.get_children(): 
 			stack.append(child) 
 			
@@ -54,8 +55,9 @@ func _optimize_map() -> void:
 		processed += 1 
 		
 		# Pause for a split second every 32 objects so the phone CPU doesn't choke
-		if processed % batch_size == 0: 
-			await get_tree().process_frame 
+		if processed % batch_size == 0:
+			await get_tree().process_frame
+			if not is_inside_tree(): return
 			
 	print("Map Optimizer: applied visibility ranges to %d geometry nodes without a frame spike." % processed) 
 

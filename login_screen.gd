@@ -65,7 +65,7 @@ func _on_google_pressed():
 	google_req_id = str(randi() % 999999) + str(Time.get_unix_time_from_system()).replace(".", "")
 	status_label.text = "Opening browser for Google Login..."
 	
-	var auth_url = "https://arsnews.orgfree.com/google_login.php?req=" + google_req_id
+	var auth_url = "https://arsnews.orgfree.com/google_login.php?req=" + google_req_id.uri_encode()
 	OS.shell_open(auth_url)
 	
 	current_action = "google_poll"
@@ -78,6 +78,7 @@ func _on_google_pressed():
 
 func _on_poll_timeout():
 	if current_action != "google_poll": return
+	if http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED: return
 	poll_attempts += 1
 	
 	if poll_attempts > 40: 
@@ -89,7 +90,7 @@ func _on_poll_timeout():
 		return
 		
 	var url = "https://arsnews.orgfree.com/accounts.php"
-	var body = "action=google_poll&req=" + google_req_id
+	var body = "action=google_poll&req=" + google_req_id.uri_encode()
 	var headers = ["Content-Type: application/x-www-form-urlencoded"]
 	http.request(url, headers, HTTPClient.METHOD_POST, body)
 
@@ -99,7 +100,7 @@ func _send_web_request(action: String):
 	if is_instance_valid(google_btn): google_btn.disabled = true
 	
 	var url = "https://arsnews.orgfree.com/accounts.php"
-	var body = "action=" + action + "&username=" + user_box.text.strip_edges() + "&password=" + pass_box.text
+	var body = "action=" + action.uri_encode() + "&username=" + user_box.text.strip_edges().uri_encode() + "&password=" + pass_box.text.uri_encode()
 	var headers = ["Content-Type: application/x-www-form-urlencoded"]
 	http.request(url, headers, HTTPClient.METHOD_POST, body)
 
@@ -126,12 +127,13 @@ func _on_web_response(result, response_code, _headers, body):
 	var json = JSON.new()
 	var err = json.parse(raw_text)
 	
-	if err == OK:
-		var data = json.get_data()
-		if data["status"] == "error":
+	if err == OK and json.get_data() is Dictionary:
+		var data: Dictionary = json.get_data()
+		var status = str(data.get("status", ""))
+		if status == "error":
 			if current_action == "google_poll": return 
-			status_label.text = data["message"]
-		elif data["status"] == "success":
+			status_label.text = str(data.get("message", "Login failed."))
+		elif status == "success":
 			if current_action == "register":
 				status_label.text = "Account Created! Loading City..."
 				GlobalData.username = user_box.text.strip_edges()
@@ -142,9 +144,9 @@ func _on_web_response(result, response_code, _headers, body):
 			elif current_action == "login" or current_action == "google_poll":
 				if current_action == "google_poll": poll_timer.stop()
 				status_label.text = "Login Success! Loading City..."
-				GlobalData.username = data["username"]
-				GlobalData.kills = int(data["kills"])
-				GlobalData.deaths = int(data["deaths"])
+				GlobalData.username = str(data.get("username", user_box.text.strip_edges()))
+				GlobalData.kills = int(data.get("kills", 0))
+				GlobalData.deaths = int(data.get("deaths", 0))
 				var admin_val = str(data.get("is_admin", "0")).to_lower()
 				GlobalData.is_admin = (admin_val == "1" or admin_val == "true")
 				
@@ -153,7 +155,7 @@ func _on_web_response(result, response_code, _headers, body):
 			GlobalData.target_scene = "res://main.tscn"
 			get_tree().change_scene_to_file("res://loading_screen.tscn")
 			
-		elif data["status"] == "pending":
+		elif status == "pending":
 			status_label.text = "Waiting for browser login..."
 	else:
 		print("JSON Parse Failed. Raw Text received: ", raw_text)
@@ -178,5 +180,6 @@ func _trigger_offline_mode():
 	GlobalData.save_data() 
 	get_tree().root.set_meta("is_admin", GlobalData.is_admin)
 	await get_tree().create_timer(1.5).timeout
+	if not is_inside_tree(): return
 	GlobalData.target_scene = "res://main.tscn"
 	get_tree().change_scene_to_file("res://loading_screen.tscn")

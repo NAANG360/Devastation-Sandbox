@@ -44,7 +44,7 @@ func _physics_process(delta):
 	# =========================================================
 	# MULTIPLAYER FIX: ONLY LOOK FOR *YOUR* LOCAL PLAYER & UI!
 	# =========================================================
-	if not player:
+	if not is_instance_valid(player):
 		var local_id = multiplayer.get_unique_id()
 		var current_map = get_tree().current_scene
 		if current_map:
@@ -59,44 +59,14 @@ func _physics_process(delta):
 	if interact_cooldown > 0: interact_cooldown -= delta
 	
 	var player_close = false
-	if player and player.visible and global_position.distance_to(player.global_position) < 8.0:
+	if not is_destroyed and is_instance_valid(player) and player.visible and global_position.distance_to(player.global_position) < 8.0:
 		player_close = true
 	
 	if Input.is_action_just_pressed("ui_accept") and (in_car or player_close) and interact_cooldown <= 0:
 		interact_cooldown = 0.5
 		if in_car:
-			in_car = false
-			if car_cam: car_cam.current = false
-			if interior_cam: interior_cam.current = false
-			
-			if horn_btn: horn_btn.visible = false
-			if light_btn: light_btn.visible = false
-			if speed_label: speed_label.visible = false
-			if camera_btn: camera_btn.visible = false
-			
-			engine_force = 0.0
-			brake = max_brake_force
-			current_throttle = 0.0
-			current_steer = 0.0
-			
-			if player:
-				player.set("current_car", null) # Tell the player they left the car
-				player.set_deferred("process_mode", Node.PROCESS_MODE_INHERIT)
-				player.visible = true
-				
-				if player.has_method("set_driving_ui"):
-					player.set_driving_ui(false)
-					
-				var eject_pos = global_position + global_transform.basis.x * 3.0
-				eject_pos.y += 1.0
-				player.global_position = eject_pos
-				player.velocity = Vector3.ZERO
-				
-				if "last_y_velocity" in player:
-					player.last_y_velocity = 0.0 
-					
-				if player_cam: player_cam.make_current()
-		else:
+			_exit_car()
+		elif not is_destroyed:
 			in_car = true
 			if player_cam: player_cam.current = false
 			
@@ -175,6 +145,8 @@ func rpc_take_car_damage(amount):
 	
 	if health <= 0:
 		is_destroyed = true
+		if in_car:
+			_exit_car()
 		apply_central_impulse(Vector3.UP * 400.0 * mass)
 		apply_torque_impulse(Vector3(randf_range(-10, 10), randf_range(-10, 10), randf_range(-10, 10)) * mass)
 		
@@ -194,9 +166,41 @@ func set_car_color(new_color: Color):
 	for m in meshes:
 		# Safety check: Only paint the body, not the tires/windows! 
 		# (Make sure your main mesh has "Body" in its name, or remove this IF statement)
-		if "body" in m.name.to_lower() or "mesh" in m.name.to_lower():
+		if m.mesh and m.mesh.get_surface_count() > 0 and ("body" in m.name.to_lower() or "mesh" in m.name.to_lower()):
 			var material = StandardMaterial3D.new()
 			material.albedo_color = new_color
 			
 			# If you have multiple materials on the body, 0 is usually the main paint
 			m.set_surface_override_material(0, material)
+
+func _exit_car():
+	if not in_car: return
+	in_car = false
+	if car_cam: car_cam.current = false
+	if interior_cam: interior_cam.current = false
+	if is_instance_valid(horn_btn): horn_btn.visible = false
+	if is_instance_valid(light_btn): light_btn.visible = false
+	if is_instance_valid(speed_label): speed_label.visible = false
+	if is_instance_valid(camera_btn): camera_btn.visible = false
+	engine_force = 0.0
+	brake = max_brake_force
+	current_throttle = 0.0
+	current_steer = 0.0
+	if is_instance_valid(player):
+		player.set("current_car", null)
+		player.set_deferred("process_mode", Node.PROCESS_MODE_INHERIT)
+		player.visible = true
+		if player.has_method("set_driving_ui"):
+			player.set_driving_ui(false)
+		var eject_pos = global_position + global_transform.basis.x * 3.0
+		eject_pos.y += 1.0
+		player.global_position = eject_pos
+		player.velocity = Vector3.ZERO
+		if "last_y_velocity" in player:
+			player.last_y_velocity = 0.0
+		if is_instance_valid(player_cam):
+			player_cam.make_current()
+
+func _exit_tree():
+	if in_car:
+		_exit_car()

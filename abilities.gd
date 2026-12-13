@@ -29,6 +29,7 @@ var awakened_aura: Node3D = null
 
 var active_chibaku_core: Node3D = null
 var active_chibaku_area: Area3D = null
+var _dragon_gen: int = 0
 
 var sage_knowledge_base = {
 	"amaterasu": {"aspect": "Black Fire", "color": Color.BLACK, "form": "Targeted Burn", "damage": 50.0, "fx": "burn"},
@@ -48,7 +49,27 @@ var sage_knowledge_base = {
 }
 
 func _enter_tree():
-	set_multiplayer_authority(get_parent().name.to_int())
+	if get_parent() and get_parent().name.is_valid_int():
+		set_multiplayer_authority(get_parent().name.to_int())
+
+func _get_world_parent() -> Node:
+	if is_instance_valid(p) and p.get_parent():
+		return p.get_parent()
+	if get_tree() and get_tree().current_scene:
+		return get_tree().current_scene
+	return null
+
+func _send_ciel_chat(msg: String, local_only: bool = false):
+	var active_scene = get_tree().current_scene if get_tree() else null
+	if not active_scene: return
+	var net_node = active_scene if active_scene.has_method("rpc_receive_message") else null
+	if not net_node and is_instance_valid(p) and p.has_method("_find_node_with_method"):
+		net_node = p._find_node_with_method(active_scene, "rpc_receive_message")
+	if net_node:
+		if local_only:
+			net_node.rpc_id(multiplayer.get_unique_id(), "rpc_receive_message", "Manas: Ciel", msg)
+		else:
+			net_node.rpc("rpc_receive_message", "Manas: Ciel", msg)
 
 func trigger_counter():
 	ciel_aggro = true
@@ -57,10 +78,10 @@ func trigger_counter():
 func _physics_process(delta):
 	if not is_multiplayer_authority() or p.is_dead: return
 
-	beast_blast_cooldown -= delta
-	beast_special_cooldown -= delta
-	sage_push_cooldown -= delta
-	sage_evade_cooldown -= delta
+	beast_blast_cooldown = max(beast_blast_cooldown - delta, 0.0)
+	beast_special_cooldown = max(beast_special_cooldown - delta, 0.0)
+	sage_push_cooldown = max(sage_push_cooldown - delta, 0.0)
+	sage_evade_cooldown = max(sage_evade_cooldown - delta, 0.0)
 
 	_process_chibaku(delta)
 	_process_true_dragon(delta)
@@ -72,8 +93,7 @@ func parse_chat(msg: String) -> bool:
 	var active_scene = get_tree().current_scene
 	
 	if "spatial movement" in lower_msg:
-		if active_scene.has_method("rpc_receive_message"):
-			active_scene.rpc("rpc_receive_message", "Manas: Ciel", "« NOTICE: Executing Spatial Movement. »")
+		_send_ciel_chat("« NOTICE: Executing Spatial Movement. »")
 		rpc("rpc_spatial_movement")
 		return true
 	
@@ -82,22 +102,22 @@ func parse_chat(msg: String) -> bool:
 			p._toggle_autobattle()
 			
 		if "true dragon" in lower_msg or "liberate" in lower_msg or "liberation" in lower_msg:
-			active_scene.rpc("rpc_receive_message", "Manas: Ciel", "« NOTICE: Individual recognized. True Dragon Liberation authorized. »")
+			_send_ciel_chat("« NOTICE: Individual recognized. True Dragon Liberation authorized. »")
 			rpc("rpc_true_dragon_liberation")
 			return true
 		if "barrier" in lower_msg or "shield" in lower_msg or "defense" in lower_msg:
-			active_scene.rpc("rpc_receive_message", "Manas: Ciel", "« NOTICE: Deploying Absolute Barrier. »")
+			_send_ciel_chat("« NOTICE: Deploying Absolute Barrier. »")
 			rpc("rpc_sage_barrier")
 			return true
 		if "report" in lower_msg or "status" in lower_msg:
-			active_scene.rpc("rpc_receive_message", "Manas: Ciel", "« NOTICE: Diagnostic complete. Host Vitality: " + str(p.current_health) + "%. »")
+			_send_ciel_chat("« NOTICE: Diagnostic complete. Host Vitality: " + str(p.current_health) + "%. »")
 			return true
 		if "purge" in lower_msg or "destroy" in lower_msg:
-			active_scene.rpc("rpc_receive_message", "Manas: Ciel", "« NOTICE: Executing Grand Purge. Deleting local hostiles. »")
+			_send_ciel_chat("« NOTICE: Executing Grand Purge. Deleting local hostiles. »")
 			rpc("rpc_sage_purge")
 			return true
 		if "unleash" in lower_msg:
-			active_scene.rpc("rpc_receive_message", "Manas: Ciel", "« NOTICE: Unleashing full analytical bombardment. »")
+			_send_ciel_chat("« NOTICE: Unleashing full analytical bombardment. »")
 			is_ciel_unleashed = true
 			p.is_flying = true
 			unleash_timer = 10.0
@@ -109,11 +129,11 @@ func parse_chat(msg: String) -> bool:
 			if skill in lower_msg: found_skills.append(skill)
 				
 		if found_skills.size() >= 2:
-			active_scene.rpc("rpc_receive_message", "Manas: Ciel", "« NOTICE: Synthesizing New Skill. »")
+			_send_ciel_chat("« NOTICE: Synthesizing New Skill. »")
 			rpc("rpc_cast_dynamic_hybrid", found_skills[0], found_skills[1])
 			return true
 		elif found_skills.size() == 1:
-			active_scene.rpc("rpc_receive_message", "Manas: Ciel", "« ERROR: Skill synthesis requires at least 2 aspects. »")
+			_send_ciel_chat("« ERROR: Skill synthesis requires at least 2 aspects. »")
 			return true
 		else:
 			return true
@@ -233,9 +253,13 @@ func rpc_true_dragon_liberation():
 	dragon_aura.add_child(core)
 	add_child(dragon_aura)
 	dragon_aura.position = Vector3(0, 1.0, 0)
-	await get_tree().create_timer(30.0).timeout
+	_dragon_gen += 1
+	var my_gen = _dragon_gen
+	if is_inside_tree():
+		await get_tree().create_timer(30.0).timeout
+	if my_gen != _dragon_gen: return
 	is_true_dragon = false
-	p.is_flying = false
+	if is_instance_valid(p): p.is_flying = false
 	if is_instance_valid(dragon_aura): dragon_aura.queue_free()
 
 @rpc("any_peer", "call_local")
@@ -334,7 +358,7 @@ func _process_ciel_ai(delta):
 		if p.current_health < p.max_health * 0.3:
 			p.current_health = p.max_health
 			if p.health_bar: p.health_bar.value = p.current_health
-			get_tree().current_scene.rpc_id(multiplayer.get_unique_id(), "rpc_receive_message", "Manas: Ciel", "« NOTICE: Host vitality critical. Auto-Recovery executed. »")
+			_send_ciel_chat("« NOTICE: Host vitality critical. Auto-Recovery executed. »", true)
 		
 		if ciel_aggro:
 			ciel_spam_timer -= delta
@@ -432,6 +456,7 @@ func _get_aim_target() -> Vector3:
 @rpc("any_peer", "call_local")
 func rpc_cast_dynamic_hybrid(base_id: String, form_id: String):
 	if p.push_sound: p.push_sound.play()
+	if not sage_knowledge_base.has(base_id) or not sage_knowledge_base.has(form_id): return
 	var aspect = sage_knowledge_base[base_id]
 	var form = sage_knowledge_base[form_id]
 	_execute_procedural_form(form["form"], aspect["color"], aspect["fx"], aspect["damage"], _get_aim_target())
@@ -560,8 +585,10 @@ func _execute_procedural_form(form_type: String, c_color: Color, c_fx: String, c
 			_apply_procedural_fx(target_pos, 8.0, c_dmg, c_fx)
 			
 		"Laser":
+			var world_p = _get_world_parent()
+			if not world_p: return
 			var beam = CSGCylinder3D.new()
-			var dist = p.global_position.distance_to(target_pos)
+			var dist = max(p.global_position.distance_to(target_pos), 0.1)
 			beam.radius = 1.0
 			beam.height = dist
 			var mat = StandardMaterial3D.new()
@@ -571,12 +598,14 @@ func _execute_procedural_form(form_type: String, c_color: Color, c_fx: String, c
 			mat.emission_energy_multiplier = 5.0
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			beam.material = mat
-			get_parent().get_parent().add_child(beam)
+			world_p.add_child(beam)
 			
 			var mid = p.global_position.lerp(target_pos, 0.5) + Vector3(0, 1.0, 0)
 			beam.global_position = mid
-			beam.look_at(target_pos)
-			beam.rotate_x(deg_to_rad(90))
+			if mid.distance_to(target_pos) > 0.05:
+				var up_vec = Vector3.FORWARD if abs((target_pos - mid).normalized().dot(Vector3.UP)) > 0.99 else Vector3.UP
+				beam.look_at(target_pos, up_vec)
+				beam.rotate_x(deg_to_rad(90))
 			
 			var t = create_tween()
 			t.tween_property(mat, "albedo_color:a", 0.0, 0.5)
@@ -626,11 +655,12 @@ func _execute_procedural_form(form_type: String, c_color: Color, c_fx: String, c
 				proj.global_position = spawn_point
 				proj.look_at(target_pos + Vector3(randf_range(-5,5), 0, randf_range(-5,5)))
 				
+				var land_pos = target_pos + Vector3(randf_range(-8,8), 0, randf_range(-8,8))
 				var t = create_tween()
 				t.tween_interval(randf_range(0.1, 1.0))
-				t.tween_property(proj, "global_position", target_pos + Vector3(randf_range(-8,8), 0, randf_range(-8,8)), 0.2)
+				t.tween_property(proj, "global_position", land_pos, 0.2)
+				t.tween_callback(func(): _apply_procedural_fx(land_pos, 5.0, c_dmg, c_fx))
 				t.tween_callback(proj.queue_free)
-				t.tween_callback(func(): _apply_procedural_fx(proj.global_position, 5.0, c_dmg, c_fx))
 
 		"Radial Blast", "Targeted Burn", "Implosion", "Giant Drop":
 			var blast = CSGSphere3D.new()
@@ -651,17 +681,21 @@ func _execute_procedural_form(form_type: String, c_color: Color, c_fx: String, c
 			_apply_procedural_fx(target_pos, blast.radius, c_dmg, c_fx)
 
 func _apply_procedural_fx(pos: Vector3, radius: float, damage: float, fx_type: String):
+	var world_p = _get_world_parent()
+	if not world_p or not is_inside_tree(): return
 	var area = Area3D.new()
 	var col = CollisionShape3D.new()
 	var sphere = SphereShape3D.new()
-	sphere.radius = radius
+	sphere.radius = max(radius, 0.1)
 	col.shape = sphere
 	area.add_child(col)
-	get_parent().get_parent().add_child(area)
+	world_p.add_child(area)
 	area.global_position = pos
 	
 	await get_tree().physics_frame
+	if not is_inside_tree() or not is_instance_valid(area): return
 	await get_tree().physics_frame
+	if not is_inside_tree() or not is_instance_valid(area): return
 	
 	var victims = area.get_overlapping_bodies()
 	for v in victims:
@@ -683,10 +717,10 @@ func _apply_procedural_fx(pos: Vector3, radius: float, damage: float, fx_type: S
 			if fx_type == "push" or fx_type == "explode" or fx_type == "burn":
 				var dir = (v.global_position - pos).normalized()
 				dir.y += 0.5
-				if v is CharacterBody3D: v.global_position += dir * 20.0 * get_physics_process_delta_time()
+				if v is CharacterBody3D: v.velocity += dir * 25.0
 				elif v is RigidBody3D or v is VehicleBody3D: v.apply_central_impulse(dir * 500.0 * v.mass)
 			elif fx_type == "pull":
 				var dir = (pos - v.global_position).normalized()
-				if v is CharacterBody3D: v.global_position += dir * 20.0 * get_physics_process_delta_time()
+				if v is CharacterBody3D: v.velocity += dir * 25.0
 				elif v is RigidBody3D or v is VehicleBody3D: v.apply_central_impulse(dir * 500.0 * v.mass)
 	area.queue_free()

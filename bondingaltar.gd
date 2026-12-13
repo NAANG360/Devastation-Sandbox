@@ -74,25 +74,26 @@ func start_ritual(player):
 	tween.parallel().tween_property(chakra_orb, "scale", Vector3(0.1, 0.1, 0.1), 0.2)
 	
 	tween.tween_callback(func():
-		chakra_orb.hide()
-		if flame_particles: flame_particles.emitting = false
+		if is_instance_valid(chakra_orb): chakra_orb.hide()
+		if is_instance_valid(flame_particles): flame_particles.emitting = false
 		
 		GlobalData.has_fragment = false
 		GlobalData.current_fragment_id = 0
 		GlobalData.has_beast = true
 		GlobalData.current_beast_id = b_id
-		GlobalData.save_data() 
+		GlobalData.save_data()
 		
-		if player.has_method("show_artifact_menu"):
-			player.show_artifact_menu("* You have successfully bonded with " + b_name + "!", b_color)
-			
-		if player.cam:
-			var shake = create_tween()
-			shake.tween_property(player.cam, "v_offset", 0.5, 0.05)
-			shake.tween_property(player.cam, "v_offset", -0.5, 0.05)
-			shake.tween_property(player.cam, "v_offset", 0.0, 0.05)
-			
-		await get_tree().create_timer(5.0).timeout
+		if is_instance_valid(player):
+			if player.has_method("show_artifact_menu"):
+				player.show_artifact_menu("* You have successfully bonded with " + b_name + "!", b_color)
+			if is_instance_valid(player.cam):
+				var shake = create_tween()
+				shake.tween_property(player.cam, "v_offset", 0.5, 0.05)
+				shake.tween_property(player.cam, "v_offset", -0.5, 0.05)
+				shake.tween_property(player.cam, "v_offset", 0.0, 0.05)
+		
+		if is_inside_tree():
+			await get_tree().create_timer(5.0).timeout
 		is_ritual_active = false
-		chakra_orb.position = Vector3.ZERO
+		if is_instance_valid(chakra_orb): chakra_orb.position = Vector3.ZERO
 	)

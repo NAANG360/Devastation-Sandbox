@@ -47,6 +47,7 @@ var secret_click_count = 0
 # Gift Box Variables
 var chakra_clicks: int = 0
 var gift_btn: Button
+var gift_layer: CanvasLayer
 
 var sun: DirectionalLight3D
 var is_raining: bool = false
@@ -135,8 +136,10 @@ func _ready():
 	spawner.name = "MultiplayerSpawner"
 	add_child(spawner) 
 	spawner.spawn_path = self.get_path() 
-	spawner.add_spawnable_scene(player_scene.resource_path)
-	spawner.add_spawnable_scene("res://police_npc.tscn")
+	if player_scene:
+		spawner.add_spawnable_scene(player_scene.resource_path)
+	spawner.add_spawnable_scene("res://PoliceNPC.tscn")
+	spawner.add_spawnable_scene("res://police_car.tscn")
 	
 	# Add the spawnable vehicles to the network manager spawner
 	spawner.add_spawnable_scene("res://cube_car.tscn")
@@ -266,6 +269,7 @@ func _on_host():
 	if peer.create_server(PORT) == OK:
 		multiplayer.multiplayer_peer = peer
 		if not multiplayer.peer_connected.is_connected(_add_player): multiplayer.peer_connected.connect(_add_player)
+		if not multiplayer.peer_disconnected.is_connected(_remove_player): multiplayer.peer_disconnected.connect(_remove_player)
 		if DisplayServer.get_name() != "headless":
 			_add_player(multiplayer.get_unique_id())
 			udp_peer.set_broadcast_enabled(true)
@@ -275,7 +279,7 @@ func _on_host():
 
 func _on_join():
 	var target_url = CLOUD_URL 
-	if lobby_list and lobby_list.get_item_count() > 0 and lobby_list.is_visible_in_tree(): 
+	if lobby_list and lobby_list.get_item_count() > 0 and lobby_list.selected >= 0 and lobby_list.is_visible_in_tree():
 		target_url = lobby_list.get_item_metadata(lobby_list.selected)
 		
 	var peer = WebSocketMultiplayerPeer.new()
@@ -300,10 +304,16 @@ func _on_connection_fail():
 	if start_btn: start_btn.text = "Start Game"
 
 func _add_player(id: int):
+	if not player_scene: return
 	var p = player_scene.instantiate()
-	p.name = str(id) 
-	add_child(p) 
+	p.name = str(id)
+	add_child(p)
 	p.global_position = self.global_position + Vector3(randf_range(-2.0, 2.0), 10.0, randf_range(-2.0, 2.0))
+
+func _remove_player(id: int):
+	var p = get_node_or_null(str(id))
+	if is_instance_valid(p):
+		p.queue_free()
 
 func _transition_to_game():
 	if left_menu_panel: left_menu_panel.hide()
@@ -384,10 +394,8 @@ func _handle_console_command(cmd: String):
 		var peers = multiplayer.get_peers()
 		print("Connected Players (" + str(peers.size()) + "): ", peers)
 		return
-	var active_scene = get_tree().current_scene
-	if active_scene and active_scene.has_method("rpc_receive_message"):
-		active_scene.rpc("rpc_receive_message", "SYSTEM", "« " + cmd + " »")
-		print("Broadcasted: ", cmd)
+	rpc("rpc_receive_message", "SYSTEM", "« " + cmd + " »")
+	print("Broadcasted: ", cmd)
 
 func _send_chat_message():
 	if not chat_input: return
@@ -443,9 +451,15 @@ func _build_gift_button():
 	gift_btn.add_theme_stylebox_override("pressed", style)
 	gift_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	gift_btn.custom_minimum_size = Vector2(160, 60)
-	gift_btn.position = Vector2(-180, 20) 
+	gift_btn.offset_left = -180
+	gift_btn.offset_top = 20
+	gift_btn.offset_right = -20
+	gift_btn.offset_bottom = 80
 	gift_btn.pressed.connect(_on_gift_clicked)
-	add_child(gift_btn)
+	gift_layer = CanvasLayer.new()
+	gift_layer.layer = 50
+	gift_layer.add_child(gift_btn)
+	add_child(gift_layer)
 
 func _on_gift_clicked():
 	chakra_clicks += 1
@@ -505,6 +519,15 @@ func _execute_car_spawn(player_id: int, car_path: String):
 		car.name = "Vehicle_" + str(player_id) + "_" + str(Time.get_ticks_msec())
 		add_child(car, true)
 		car.global_position = spawn_pos
+		if "is_active_car" in car:
+			car.is_active_car = true
+		if is_instance_valid(player_node) and "active_car_instance" in player_node:
+			player_node.active_car_instance = car
 		
 		# Turn the vehicle towards the player slightly
-		car.look_at(spawn_pos + forward_dir, Vector3.UP)
+		if forward_dir.length() > 0.01:
+			car.look_at(spawn_pos + forward_dir, Vector3.UP)
+
+func _exit_tree():
+	if udp_peer:
+		udp_peer.close()

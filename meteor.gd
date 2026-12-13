@@ -4,6 +4,8 @@ extends RigidBody3D
 var has_impacted = false
 
 func _ready():
+	contact_monitor = true
+	max_contacts_reported = 1
 	body_entered.connect(_on_impact)
 
 func _on_impact(body):
@@ -24,20 +26,22 @@ func rpc_meteor_explosion():
 		shake.tween_property(cam, "v_offset", 0.0, 0.05)
 
 	# 2. Obliterate everything in the 150m radius
-	var victims = impact_zone.get_overlapping_bodies()
-	for victim in victims:
-		if victim == self: continue
-		
-		var blast_dir = (victim.global_position - global_position).normalized()
-		blast_dir.y += 0.8 # Launch things straight up
-		
-		if victim.has_method("take_damage"): victim.take_damage(5000.0)
-		
-		if victim is CharacterBody3D: 
-			victim.global_position += (blast_dir * 150.0 * 0.016)
-		elif victim is RigidBody3D or victim is VehicleBody3D: 
-			victim.apply_central_impulse(blast_dir * 500.0 * victim.mass)
+	if is_instance_valid(impact_zone):
+		var victims = impact_zone.get_overlapping_bodies()
+		for victim in victims:
+			if victim == self: continue
+			
+			var blast_dir = (victim.global_position - global_position).normalized()
+			blast_dir.y += 0.8 # Launch things straight up
+			
+			if victim.has_method("take_damage"): victim.take_damage(5000.0)
+			
+			if victim is CharacterBody3D:
+				victim.velocity += blast_dir * 45.0
+			elif victim is RigidBody3D or victim is VehicleBody3D:
+				victim.apply_central_impulse(blast_dir * 500.0 * victim.mass)
 			
 	# Fade out the giant rock
-	await get_tree().create_timer(3.0).timeout
+	if is_inside_tree():
+		await get_tree().create_timer(3.0).timeout
 	queue_free()

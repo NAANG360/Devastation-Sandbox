@@ -27,6 +27,7 @@ func _ready():
 	close_bg.hide()
 	
 	await get_tree().process_frame
+	if not is_inside_tree(): return
 	
 	number_display = find_child("NumberDisplay", true, false)
 	if not number_display and dialer_screen: number_display = _find_label_fallback(dialer_screen)
@@ -63,7 +64,11 @@ func _find_label_fallback(node: Node) -> Node:
 	return null
 
 func _input(event):
-	if event.is_action_pressed("ui_up"): toggle_phone()
+	if event.is_action_pressed("ui_up"):
+		var focused = get_viewport().gui_get_focus_owner()
+		if focused is LineEdit or focused is TextEdit:
+			return
+		toggle_phone()
 
 func _on_numpad_pressed(digit: String):
 	if number_display:
@@ -163,10 +168,12 @@ func _get_local_player() -> Node:
 
 func _paint_car(new_color: Color):
 	var local_player = _get_local_player()
-	if local_player != null and local_player.get("active_car_instance") != null:
-		var car = local_player.active_car_instance
-		if is_instance_valid(car) and car.has_method("set_car_color"):
-			car.rpc("set_car_color", new_color)
+	if not is_instance_valid(local_player): return
+	var car = local_player.get("current_car")
+	if not is_instance_valid(car):
+		car = local_player.get("active_car_instance")
+	if is_instance_valid(car) and car.has_method("set_car_color"):
+		car.rpc("set_car_color", new_color)
 
 func toggle_phone():
 	if not phone_container: return

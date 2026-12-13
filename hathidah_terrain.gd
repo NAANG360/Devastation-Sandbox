@@ -10,7 +10,15 @@ func _ready():
 		return
 		
 	var img = img_tex.get_image()
+	if not img:
+		print("ERROR: Failed to extract heightmap image!")
+		return
+	if img.is_compressed():
+		img.decompress()
 	var plane = mesh as PlaneMesh
+	if not plane:
+		print("ERROR: HathidahTerrain mesh is not a PlaneMesh!")
+		return
 	
 	var st = SurfaceTool.new()
 	st.create_from(plane, 0)

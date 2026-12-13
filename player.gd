@@ -87,6 +87,7 @@ var current_car: Node3D = null
 
 var is_ragdolling: bool = false
 var ragdoll_velocity: Vector3 = Vector3.ZERO
+var ragdoll_dmg_cooldown: float = 0.0
 var is_dashing: bool = false
 var dash_timer: float = 0.0
 var dash_dir: Vector3 = Vector3.ZERO
@@ -143,7 +144,14 @@ var crosshair: ColorRect
 @onready var phone_btn = find_child("PhoneBtn", true, false)
 
 func _enter_tree():
-	set_multiplayer_authority(name.to_int())
+	if name.is_valid_int():
+		set_multiplayer_authority(name.to_int())
+
+func enter_water():
+	in_water_zone = true
+
+func exit_water():
+	in_water_zone = false
 
 func _ready():
 	if has_node("CanvasLayer"): $CanvasLayer.process_mode = Node.PROCESS_MODE_ALWAYS 
@@ -179,6 +187,8 @@ func _ready():
 				rifle_model.get_parent().remove_child(rifle_model)
 				player_model.add_child(rifle_model)
 				rifle_model.position = Vector3(0.4, 1.0, 0.4)
+		rpc_equip_weapon("Fists")
+		return
 	else:
 		if cam: cam.make_current()
 		if is_instance_valid(minimap_viewport): minimap_viewport.world_3d = get_viewport().world_3d
@@ -506,7 +516,8 @@ func _physics_process(delta):
 
 	var out_of_bounds = false
 	if global_position.y < -15.0 and global_position.y > -1250.0: out_of_bounds = true
-	elif abs(global_position.x) > 2000.0 or abs(global_position.z) > 2000.0: out_of_bounds = true
+	# Only enforce horizontal ocean bounds around the main city (travel maps sit at x = 10000..60000!)
+	elif abs(global_position.x) < 4000.0 and (abs(global_position.x) > 2000.0 or abs(global_position.z) > 2000.0): out_of_bounds = true
 		
 	var true_dragon_active = is_instance_valid(abilities) and abilities.is_true_dragon
 	if (out_of_bounds or in_water_zone) and not is_flying and not is_basic_flying and not is_dead and not true_dragon_active:
@@ -597,10 +608,15 @@ func _physics_process(delta):
 		velocity.y = JUMP_VELOCITY
 
 	if is_ragdolling:
+		if ragdoll_dmg_cooldown > 0.0: ragdoll_dmg_cooldown -= delta
 		ragdoll_velocity.y -= gravity * delta
 		if is_on_wall() or is_on_floor():
-			ragdoll_velocity = ragdoll_velocity.bounce(get_wall_normal() if is_on_wall() else get_floor_normal()) * 0.5
-			take_damage(10.0) 
+			var bounce_n = get_wall_normal() if is_on_wall() else get_floor_normal()
+			if bounce_n.length() > 0.01:
+				ragdoll_velocity = ragdoll_velocity.bounce(bounce_n) * 0.5
+			if ragdoll_dmg_cooldown <= 0.0 and ragdoll_velocity.length() > 4.0:
+				take_damage(10.0)
+				ragdoll_dmg_cooldown = 0.5
 			if cam and is_multiplayer_authority():
 				var shake = create_tween()
 				shake.tween_property(cam, "v_offset", 0.5, 0.05)
@@ -707,8 +723,13 @@ func rpc_clear_stars():
 
 @rpc("any_peer", "call_local")
 func rpc_spawn_police():
-	if not multiplayer.is_server(): return 
+	if not multiplayer.is_server(): return
 	if global_position.y < -15 or global_position.y > 5000: return
+	var active_cops = 0
+	for node in get_parent().get_children():
+		if "attack_timer" in node and node.has_method("_shoot_at"):
+			active_cops += 1
+	if active_cops >= 10: return
 	
 	var spawn_dir = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	var drop_pos = global_position + (spawn_dir * randf_range(25.0, 45.0)) + Vector3(0, 5, 0)
@@ -754,8 +775,9 @@ func rpc_take_damage(amount):
 			_spawn_no_effect_text("« ABSOLUTE DEFENSE »", Color(0.0, 0.8, 1.0))
 			if not abilities.ciel_aggro:
 				abilities.trigger_counter()
-				if is_multiplayer_authority():
-					get_tree().current_scene.rpc("rpc_receive_message", "Manas: Ciel", "« NOTICE: Hostile action intercepted. Commencing total annihilation. »")
+				if is_multiplayer_authority() and get_tree().current_scene:
+					var net_n = _find_node_with_method(get_tree().current_scene, "rpc_receive_message")
+					if net_n: net_n.rpc("rpc_receive_message", "Manas: Ciel", "« NOTICE: Hostile action intercepted. Commencing total annihilation. »")
 		else: _spawn_no_effect_text()
 		return 
 	if is_dead: return 
@@ -977,8 +999,9 @@ func _rpc_hitscan(origin: Vector3, aim_dir: Vector3, max_dist: float, damage: fl
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	tracer.material = mat
 	get_parent().add_child(tracer)
-	tracer.global_position = chest_pos.lerp(hit_pos, 0.5) 
-	tracer.look_at(hit_pos, Vector3.UP)
+	tracer.global_position = chest_pos.lerp(hit_pos, 0.5)
+	var up_vec = Vector3.FORWARD if abs((hit_pos - chest_pos).normalized().dot(Vector3.UP)) > 0.99 else Vector3.UP
+	tracer.look_at(hit_pos, up_vec)
 	tracer.rotate_x(deg_to_rad(90))
 	var tween = create_tween()
 	tween.tween_property(mat, "albedo_color:a", 0.0, 0.08)
@@ -1104,7 +1127,7 @@ func show_travel_menu():
 	add_menu_button("Sand Village (Shukaku)", func(): _teleport_travel(10000.0, "res://sand_village.tscn"))
 	add_menu_button("Scorched Caverns", func(): _teleport_travel(20000.0, "res://matatabihab.tscn"))
 	add_menu_button("Misty Reef", func(): _teleport_travel(25000.0, "res://isobuhab.tscn"))
-	add_menu_button("Volcanic Crater", func(): _teleport_travel(30000.0, "res://songokuhab.tscn"))
+	add_menu_button("Volcanic Crater", func(): _teleport_travel(30000.0, "res://gokuhab.tscn"))
 	add_menu_button("Boiling Forest", func(): _teleport_travel(35000.0, "res://kokuohab.tscn"))
 	add_menu_button("Acid Swamp", func(): _teleport_travel(40000.0, "res://saikenhab.tscn"))
 	add_menu_button("Deep Canyon", func(): _teleport_travel(45000.0, "res://chomeihab.tscn"))
@@ -1117,6 +1140,7 @@ func show_travel_menu():
 
 func _teleport_travel(dim_x: float, map_path: String):
 	hide_travel_menu()
+	if not get_tree().current_scene: return
 	var map_loader = get_tree().current_scene.get_node_or_null("MapLoader")
 	
 	var net_y = 0.0
@@ -1131,7 +1155,9 @@ func _teleport_travel(dim_x: float, map_path: String):
 	global_position = map_pos + Vector3(0, 50, 0)
 	
 	await get_tree().process_frame
+	if not is_inside_tree(): return
 	await get_tree().process_frame
+	if not is_inside_tree(): return
 	
 	var dest = _get_dynamic_spawn_point()
 	
@@ -1179,7 +1205,7 @@ func show_altar_menu(item_name: String, item_color: Color, altar_node: Node3D):
 	_play_menu_animation()
 
 func hide_travel_menu():
-	if admin_ui and (is_admin or GlobalData.has_beast): admin_ui.show()
+	if admin_ui and (is_admin or GlobalData.has_beast or GlobalData.has_chakra_unlocked): admin_ui.show()
 		
 	if not travel_menu or not travel_menu.visible: return
 	if travel_menu_tween and travel_menu_tween.is_running(): travel_menu_tween.kill()
@@ -1396,10 +1422,10 @@ func _btn_genjutsu():
 @rpc("any_peer", "call_local")
 func rpc_receive_genjutsu():
 	if not is_multiplayer_authority(): return
-	if genjutsu_ui:
+	if is_instance_valid(genjutsu_ui):
 		genjutsu_ui.visible = true
 		await get_tree().create_timer(3.0).timeout
-		if genjutsu_ui: genjutsu_ui.visible = false
+		if is_instance_valid(genjutsu_ui): genjutsu_ui.visible = false
 
 func toggle_flight():
 	is_flying = !is_flying
@@ -1435,6 +1461,7 @@ func rpc_kamui():
 		else: global_position = target_dest
 		in_kamui = false
 	for v in victims_to_pull:
+		if not is_instance_valid(v): continue
 		if v.has_method("rpc_receive_genjutsu"): v.rpc("rpc_receive_genjutsu")
 		var rand_offset = Vector3(randf_range(-3,3), 0, randf_range(-3,3))
 		if v.has_method("rpc_force_teleport"): v.rpc("rpc_force_teleport", target_dest + rand_offset)
@@ -1495,7 +1522,7 @@ func rpc_drop_chibaku():
 				if victim is CharacterBody3D: victim.global_position += (blast_dir * 100.0 * 0.016)
 				elif victim is RigidBody3D or victim is VehicleBody3D: victim.apply_central_impulse(blast_dir * 400.0 * victim.mass)
 		active_chibaku_area.queue_free()
-	active_chibaku_core.queue_free()
+	if is_instance_valid(active_chibaku_core): active_chibaku_core.queue_free()
 	if is_instance_valid(abilities):
 		abilities.active_chibaku_area = null
 		abilities.active_chibaku_core = null
@@ -1571,7 +1598,7 @@ func rpc_summon(spawn_pos: Vector3, face_dir: Vector3):
 	my_beast = nine_tails_scene.instantiate()
 	get_parent().add_child(my_beast)
 	my_beast.global_position = spawn_pos
-	my_beast.look_at(spawn_pos - face_dir, Vector3.UP)
+	if face_dir.length() > 0.01: my_beast.look_at(spawn_pos - face_dir, Vector3.UP)
 	is_riding = true
 	if summon_btn and is_multiplayer_authority(): summon_btn.text = "[5] Dismiss Summon"
 	if has_node("CollisionShape3D"): $CollisionShape3D.disabled = true 
@@ -1596,6 +1623,7 @@ func rpc_domain():
 	sphere.material = mat
 	domain_parent.add_child(sphere)
 	var floor_mesh = CSGCylinder3D.new()
+	floor_mesh.use_collision = true
 	floor_mesh.radius = 80.0
 	floor_mesh.height = 1.0
 	var f_mat = StandardMaterial3D.new()
@@ -1661,11 +1689,12 @@ func rpc_blade_rain():
 		get_parent().add_child(sword)
 		sword.global_position = global_position + Vector3(randf_range(-10,10), randf_range(5, 12), randf_range(-10,10))
 		sword.look_at(hit_pos)
+		var land_pos = hit_pos + Vector3(randf_range(-5,5), 0, randf_range(-5,5))
 		var t = create_tween()
 		t.tween_interval(randf_range(0.1, 1.0))
-		t.tween_property(sword, "global_position", hit_pos + Vector3(randf_range(-5,5), 0, randf_range(-5,5)), 0.2)
+		t.tween_property(sword, "global_position", land_pos, 0.2)
+		t.tween_callback(func(): _rpc_hitscan(land_pos, Vector3.DOWN, 2.0, 100.0, 0.0))
 		t.tween_callback(sword.queue_free)
-		t.tween_callback(func(): _rpc_hitscan(sword.global_position, Vector3.DOWN, 2.0, 100.0, 0.0))
 
 func _btn_susanoo(): rpc("rpc_susanoo")
 @rpc("any_peer", "call_local")
@@ -1712,6 +1741,7 @@ func rpc_amaterasu(target_path: NodePath):
 		target.add_child(fire)
 		if target.has_method("take_damage"):
 			for i in range(10):
+				if not is_instance_valid(target) or not is_inside_tree(): break
 				target.take_damage(50.0)
 				rpc("rpc_add_crime_points", 0.5)
 				await get_tree().create_timer(0.5).timeout
@@ -1783,7 +1813,8 @@ func _launch_bomb_projectile(start_pos: Vector3, hit_pos: Vector3, clr: Color, s
 	shoot_tween.tween_property(projectile, "global_position", hit_pos, travel_time).set_trans(Tween.TRANS_LINEAR)
 	shoot_tween.tween_property(projectile, "rotation_degrees:y", 3600.0, travel_time).set_trans(Tween.TRANS_LINEAR)
 	await shoot_tween.finished
-	if push_sound: push_sound.play() 
+	if not is_inside_tree() or not is_instance_valid(projectile): return
+	if push_sound: push_sound.play()
 	var final_scale = 150.0 * scale_mult
 	var expand_tween = create_tween().set_parallel(true)
 	expand_tween.tween_property(projectile, "scale", Vector3(final_scale, final_scale, final_scale), 0.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
@@ -1805,7 +1836,9 @@ func _launch_bomb_projectile(start_pos: Vector3, hit_pos: Vector3, clr: Color, s
 	get_parent().add_child(blast_zone)
 	blast_zone.global_position = hit_pos
 	await get_tree().physics_frame
+	if not is_inside_tree() or not is_instance_valid(blast_zone): return
 	await get_tree().physics_frame
+	if not is_inside_tree() or not is_instance_valid(blast_zone): return
 	var victims = blast_zone.get_overlapping_bodies()
 	for victim in victims:
 		if victim != self:
@@ -1821,19 +1854,20 @@ func _launch_bomb_projectile(start_pos: Vector3, hit_pos: Vector3, clr: Color, s
 			elif victim.has_method("TakeDamage"): 
 				victim.TakeDamage(5000.0)
 				rpc("rpc_add_crime_points", 1.0)
-			if victim is CharacterBody3D: victim.global_position += (blast_dir * 120.0 * 0.016)
+			if victim is CharacterBody3D: victim.velocity += blast_dir * 40.0
 			elif victim is RigidBody3D or victim is VehicleBody3D: victim.apply_central_impulse(blast_dir * 300.0 * victim.mass)
 	blast_zone.queue_free()
 	var fade_tween = create_tween()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fade_tween.tween_property(mat, "albedo_color:a", 0.0, 0.5)
 	await fade_tween.finished
-	projectile.queue_free()
+	if is_instance_valid(projectile): projectile.queue_free()
 
 @rpc("any_peer", "call_local")
 func rpc_shutdown_server():
 	if multiplayer.is_server():
-		get_tree().current_scene.rpc("rpc_receive_message", "SERVER", "« FATAL EXCEPTION: SERVER REBOOTING »")
+		var net_n = _find_node_with_method(get_tree().current_scene, "rpc_receive_message") if get_tree().current_scene else null
+		if net_n: net_n.rpc("rpc_receive_message", "SERVER", "« FATAL EXCEPTION: SERVER REBOOTING »")
 		await get_tree().create_timer(3.0).timeout
 		get_tree().quit()
 
@@ -1877,8 +1911,9 @@ func rpc_spawn_specific_car(car_path: String, drop_pos: Vector3, drop_rot: Vecto
 			active_car_instance.engine_force = 0.0 
 			
 	if "is_active_car" in active_car_instance: active_car_instance.is_active_car = true
-	if active_car_instance.get("player") != null or active_car_instance.get("Player") != null:
+	if "player" in active_car_instance:
 		active_car_instance.set("player", self)
+	if "Player" in active_car_instance:
 		active_car_instance.set("Player", self)
 	if is_multiplayer_authority() and weapon_wheel and weapon_wheel.visible: toggle_weapon_wheel()
 
@@ -1997,23 +2032,28 @@ func rpc_fire_chakra_projectile(start_pos: Vector3, dir: Vector3):
 	orb.linear_velocity = dir * 40.0 
 	
 	orb.body_entered.connect(func(_hit_body):
+		if not is_instance_valid(orb) or orb.get_meta("has_hit", false): return
+		orb.set_meta("has_hit", true)
+		var impact_pos = orb.global_position
 		var blast_zone = Area3D.new()
 		var b_shape = CollisionShape3D.new()
 		b_shape.shape = SphereShape3D.new()
 		b_shape.shape.radius = 3.0
 		blast_zone.add_child(b_shape)
-		get_parent().add_child(blast_zone)
-		blast_zone.global_position = orb.global_position
+		if get_parent(): get_parent().add_child(blast_zone)
+		blast_zone.global_position = impact_pos
 		
-		await get_tree().physics_frame
-		await get_tree().physics_frame
+		if is_inside_tree():
+			await get_tree().physics_frame
+			if is_inside_tree() and is_instance_valid(blast_zone):
+				await get_tree().physics_frame
 		
-		for victim in blast_zone.get_overlapping_bodies():
-			if victim != self and victim.has_method("take_damage"):
-				victim.take_damage(50.0) 
-				
-		blast_zone.queue_free()
-		orb.queue_free()
+		if is_instance_valid(blast_zone):
+			for victim in blast_zone.get_overlapping_bodies():
+				if victim != self and victim.has_method("take_damage"):
+					victim.take_damage(50.0)
+			blast_zone.queue_free()
+		if is_instance_valid(orb): orb.queue_free()
 	)
 	
 	await get_tree().create_timer(3.0).timeout
@@ -2045,6 +2085,7 @@ func rpc_fire_chakra_blast(start_pos: Vector3, dir: Vector3):
 		if result.collider.has_method("take_damage"):
 			result.collider.take_damage(75.0)
 			
+	if start_pos.distance_to(hit_pos) < 0.05 or not get_parent(): return
 	var beam = CSGCylinder3D.new()
 	beam.radius = 0.8
 	beam.height = start_pos.distance_to(hit_pos)
@@ -2058,7 +2099,8 @@ func rpc_fire_chakra_blast(start_pos: Vector3, dir: Vector3):
 	
 	get_parent().add_child(beam)
 	beam.global_position = start_pos.lerp(hit_pos, 0.5)
-	beam.look_at(hit_pos, Vector3.UP)
+	var up_vec = Vector3.FORWARD if abs((hit_pos - start_pos).normalized().dot(Vector3.UP)) > 0.99 else Vector3.UP
+	beam.look_at(hit_pos, up_vec)
 	beam.rotate_x(deg_to_rad(90))
 	
 	var tween = create_tween().set_parallel(true)

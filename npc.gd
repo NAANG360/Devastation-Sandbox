@@ -43,7 +43,7 @@ func _physics_process(delta):
 		dir = dir.normalized()
 		
 		if is_on_wall():
-			var wall_normal = get_slide_collision(0).get_normal()
+			var wall_normal = get_wall_normal()
 			dir = (dir + wall_normal).normalized()
 			if state_timer < 6.0: pick_new_wander_target()
 		
@@ -51,11 +51,12 @@ func _physics_process(delta):
 		velocity.z = dir.z * walk_speed
 		if anim and anim.current_animation != walk_anim_name: anim.play(walk_anim_name)
 		
-		if velocity.length() > 0.1:
+		if Vector2(velocity.x, velocity.z).length() > 0.1:
 			var look_dir = -velocity if model_faces_backwards else velocity
 			var look_target = global_position + look_dir
 			look_target.y = global_position.y
-			look_at(look_target, Vector3.UP)
+			if global_position.distance_to(look_target) > 0.05:
+				look_at(look_target, Vector3.UP)
 			
 		if global_position.distance_to(target_pos) < 1.0 or state_timer <= 0:
 			state = "IDLE"
@@ -67,7 +68,7 @@ func _physics_process(delta):
 		dir = dir.normalized()
 		
 		if is_on_wall():
-			var wall_normal = get_slide_collision(0).get_normal()
+			var wall_normal = get_wall_normal()
 			dir = (dir + wall_normal * 2.0).normalized()
 		
 		velocity.x = dir.x * run_speed
@@ -77,11 +78,12 @@ func _physics_process(delta):
 			if anim.current_animation != walk_anim_name: anim.play(walk_anim_name)
 			anim.speed_scale = 1.5 
 			
-		if velocity.length() > 0.1:
+		if Vector2(velocity.x, velocity.z).length() > 0.1:
 			var look_dir = -velocity if model_faces_backwards else velocity
 			var look_target = global_position + look_dir
 			look_target.y = global_position.y
-			look_at(look_target, Vector3.UP)
+			if global_position.distance_to(look_target) > 0.05:
+				look_at(look_target, Vector3.UP)
 			
 		if state_timer <= 0:
 			if anim: anim.speed_scale = 1.0
@@ -149,7 +151,8 @@ func die():
 
 		if closest_player: closest_player.rpc("rpc_add_star")
 		
-	await get_tree().create_timer(4.0).timeout
+	if is_inside_tree():
+		await get_tree().create_timer(4.0).timeout
 	queue_free()
 
 # THE FIX: Allow Kamui and Domain to pull NPCs

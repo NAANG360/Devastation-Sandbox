@@ -16,13 +16,13 @@ func _ready():
 	# 1. THE INVISIBLE VOID NET
 	var void_area = Area3D.new()
 	void_area.name = "DynamicVoidTrigger"
-	void_area.global_position = Vector3(0, void_y_level, 0)
 	var collision = CollisionShape3D.new()
 	var box = BoxShape3D.new()
-	box.size = Vector3(20000, 10, 20000) 
+	box.size = Vector3(20000, 10, 20000)
 	collision.shape = box
 	void_area.add_child(collision)
 	add_child(void_area)
+	void_area.global_position = Vector3(0, void_y_level, 0)
 	void_area.body_entered.connect(_on_void_entered)
 
 	# 2. THE GLITCH UI
@@ -44,16 +44,16 @@ func _on_void_entered(body):
 	trigger_backrooms(body)
 
 func trigger_backrooms(body):
-	if body.name == "player" or body.has_method("_btn_car"):
-		if not body.is_multiplayer_authority(): return 
+	if body is CharacterBody3D and (body.name == "player" or body.name == "Player" or body.has_method("rpc_respawn") or body.has_method("live_enter_backrooms")):
+		if not body.is_multiplayer_authority(): return
 
 		if map_loader and map_loader.has_method("load_client_map"):
 			map_loader.load_client_map("res://backrooms.tscn", Vector3(0, -10000, 0))
 
-		if body is CharacterBody3D:
-			body.velocity = Vector3.ZERO
-			
+		body.velocity = Vector3.ZERO
 		body.global_position = Vector3(0, -9990, 0)
+		if body.has_method("live_enter_backrooms") and not body.get("is_in_backrooms"):
+			body.live_enter_backrooms()
 
 		if weird_sound: audio_player.play()
 		_play_glitch_effect()
@@ -75,6 +75,7 @@ func spawn_night_door():
 	if is_instance_valid(spawned_door): return # Door already exists
 	
 	# Scan the entire city for existing doors
+	if not get_tree().current_scene: return
 	var all_meshes = get_tree().current_scene.find_children("*", "MeshInstance3D", true, false)
 	var possible_doors = []
 	

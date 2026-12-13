@@ -37,13 +37,9 @@ func _process(delta):
 	rotation_degrees.y += 45.0 * delta # Spin constantly
 
 func _on_body_entered(body):
-	# If the player touches it
-	if body.name == "player" or body.has_method("_btn_car"):
-		# Check if the player script has a sanity variable yet
+	# If the local player touches it
+	if body is CharacterBody3D and (body.name == "player" or body.name == "Player" or body.has_method("rpc_respawn") or body.has_method("live_enter_backrooms")):
+		if not body.is_multiplayer_authority(): return
 		if "sanity" in body:
-			body.sanity += 30.0
-			if body.sanity > 100.0:
-				body.sanity = 100.0
-		
-		# Delete the bottle
+			body.sanity = min(body.sanity + 30.0, 100.0)
 		queue_free()

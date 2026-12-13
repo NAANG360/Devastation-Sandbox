@@ -3,6 +3,8 @@ extends CharacterBody3D
 const SPEED = 6.0 
 var gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
 var attack_timer = 0.0
+var health: float = 100.0
+var is_dead: bool = false
 
 # NEW: Tells the cop to piss off if no one is wanted!
 var despawn_timer = 15.0 
@@ -33,7 +35,7 @@ func _physics_process(delta):
 		rotation.y = lerp_angle(rotation.y, target_angle, 12.0 * delta)
 
 		if is_on_wall():
-			var wall_normal = get_slide_collision(0).get_normal()
+			var wall_normal = get_wall_normal()
 			dir = (dir + wall_normal * 1.5).normalized()
 
 		if min_dist > 3.0:
@@ -80,6 +82,7 @@ func _shoot_at(target):
 
 @rpc("any_peer", "call_local")
 func rpc_draw_tracer(start_pos: Vector3, end_pos: Vector3):
+	if not get_parent() or start_pos.distance_to(end_pos) < 0.05: return
 	var flash = OmniLight3D.new()
 	flash.light_color = Color(1.0, 0.8, 0.2)
 	flash.light_energy = 5.0
@@ -99,7 +102,8 @@ func rpc_draw_tracer(start_pos: Vector3, end_pos: Vector3):
 	tracer.material = mat
 	get_parent().add_child(tracer)
 	tracer.global_position = start_pos.lerp(end_pos, 0.5)
-	tracer.look_at(end_pos, Vector3.UP)
+	var up_vec = Vector3.FORWARD if abs((end_pos - start_pos).normalized().dot(Vector3.UP)) > 0.99 else Vector3.UP
+	tracer.look_at(end_pos, up_vec)
 	tracer.rotate_x(deg_to_rad(90))
 	
 	var flash_tween = create_tween()
@@ -110,8 +114,12 @@ func rpc_draw_tracer(start_pos: Vector3, end_pos: Vector3):
 	tween.tween_property(mat, "albedo_color:a", 0.0, 0.15)
 	tween.tween_callback(tracer.queue_free)
 
-func take_damage(_amount):
-	if is_multiplayer_authority():
+func take_damage(amount):
+	if is_dead: return
+	health -= amount
+	if health > 0: return
+	is_dead = true
+	if is_multiplayer_authority() and get_tree().current_scene:
 		var closest_player = null
 		var min_dist = 999.0
 		var all_nodes = get_tree().current_scene.find_children("*", "CharacterBody3D", true, false)

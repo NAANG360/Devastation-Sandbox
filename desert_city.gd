@@ -53,11 +53,12 @@ func take_damage(amount):
 	debris.apply_central_impulse(pop_dir * 300.0)
 	debris.apply_torque_impulse(Vector3(randf_range(-20,20), randf_range(-20,20), randf_range(-20,20)))
 	
-	await get_tree().create_timer(8.0).timeout
+	if is_inside_tree():
+		await get_tree().create_timer(8.0).timeout
 	if is_instance_valid(debris): debris.queue_free()
 	
-	og_mesh.visible = true
-	if col: col.set_deferred("disabled", false)
+	if is_instance_valid(og_mesh): og_mesh.visible = true
+	if is_instance_valid(col): col.set_deferred("disabled", false)
 	hp = max_hp 
 	is_broken = false
 """
@@ -85,7 +86,7 @@ func _on_body_exited(body):
 	var meshes_processed = 0
 
 	for mesh in all_meshes:
-		if not is_instance_valid(mesh.mesh): continue
+		if not is_instance_valid(mesh) or not is_instance_valid(mesh.mesh): continue
 			
 		# Skip objects that already have collision to prevent lag-stacking
 		var has_collision = false
@@ -130,7 +131,9 @@ func _on_body_exited(body):
 		if is_indestructible:
 			mesh.create_trimesh_collision()
 			meshes_processed += 1
-			if meshes_processed % 15 == 0: await get_tree().process_frame
+			if meshes_processed % 15 == 0:
+			await get_tree().process_frame
+			if not is_inside_tree(): return
 			continue
 			
 		var col_type = "box"
@@ -172,6 +175,8 @@ func _on_body_exited(body):
 		body.set("hp", body.get("max_hp"))
 				
 		meshes_processed += 1
-		if meshes_processed % 30 == 0: await get_tree().process_frame
+		if meshes_processed % 30 == 0:
+			await get_tree().process_frame
+			if not is_inside_tree(): return
 			
 	print("Desert Physics Optimized Successfully!")

@@ -7,10 +7,9 @@ func _ready():
 	if DisplayServer.get_name() == "headless":
 		var maps = [
 			{"path": "res://sand_village.tscn", "pos": Vector3(10000, 0, 0)},
-			{"path": "res://shukakuhab.tscn", "pos": Vector3(15000, 0, 0)},
 			{"path": "res://matatabihab.tscn", "pos": Vector3(20000, 0, 0)},
 			{"path": "res://isobuhab.tscn", "pos": Vector3(25000, 0, 0)},
-			{"path": "res://songokuhab.tscn", "pos": Vector3(30000, 0, 0)},
+			{"path": "res://gokuhab.tscn", "pos": Vector3(30000, 0, 0)},
 			{"path": "res://kokuohab.tscn", "pos": Vector3(35000, 0, 0)},
 			{"path": "res://saikenhab.tscn", "pos": Vector3(40000, 0, 0)},
 			{"path": "res://chomeihab.tscn", "pos": Vector3(45000, 0, 0)},
@@ -21,7 +20,9 @@ func _ready():
 		]
 		for m in maps:
 			if ResourceLoader.exists(m["path"]):
-				var scene = load(m["path"]).instantiate()
+				var packed = load(m["path"])
+				if not packed: continue
+				var scene = packed.instantiate()
 				_sanitize_map(scene)
 				var wrapper = Node3D.new()
 				wrapper.name = m["path"].get_file().get_basename()
@@ -37,7 +38,9 @@ func load_client_map(map_path: String, offset: Vector3):
 		loaded_client_map.queue_free()
 		
 	if map_path != "" and ResourceLoader.exists(map_path):
-		var scene = load(map_path).instantiate()
+		var packed = load(map_path)
+		if not packed: return
+		var scene = packed.instantiate()
 		_sanitize_map(scene)
 		var wrapper = Node3D.new()
 		wrapper.position = offset 

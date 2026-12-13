@@ -3,6 +3,8 @@ extends CharacterBody3D
 @export var speed: float = 4.5
 var player_target: Node3D = null
 var nav_agent: NavigationAgent3D
+var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+var has_caught: bool = false
 
 func _ready():
 	# The scale multiplier. 7 makes this an absolute titan.
@@ -57,25 +59,36 @@ func _physics_process(delta):
 	if global_position.distance_to(look_pos) > 0.1:
 		look_at(look_pos, Vector3.UP)
 		
-	velocity = direction * speed
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+	else:
+		velocity.y = 0.0
+	velocity.x = direction.x * speed
+	velocity.z = direction.z * speed
 	move_and_slide()
 	
 	# Jumpscare / Kill Check
-	for i in get_slide_collision_count():
-		var collision = get_slide_collision(i)
-		if collision.get_collider() == player_target:
-			_catch_player(player_target)
+	if not has_caught:
+		for i in get_slide_collision_count():
+			var collision = get_slide_collision(i)
+			if collision.get_collider() == player_target:
+				_catch_player(player_target)
+				break
 
 func _find_player():
+	if not get_tree().current_scene: return
 	var all_bodies = get_tree().current_scene.find_children("*", "CharacterBody3D", true, false)
 	for body in all_bodies:
-		if body.has_method("_btn_car") and body.is_multiplayer_authority():
+		if (body.has_method("rpc_respawn") or body.has_method("live_enter_backrooms")) and body.is_multiplayer_authority():
 			player_target = body
 			break
 
 func _catch_player(target):
+	if has_caught: return
+	has_caught = true
 	# Drop sanity to zero, kicking them out of the backrooms via the player script logic
-	if "sanity" in target:
-		target.sanity = 0.0
-	target.global_position = Vector3(0, 10, 0) 
+	if is_instance_valid(target):
+		if "sanity" in target:
+			target.sanity = 0.0
+		target.global_position = Vector3(0, 10, 0)
 	queue_free()

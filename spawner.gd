@@ -17,7 +17,7 @@ func _ready():
 	if not npc_scene:
 		print("ERROR: NPC scene is missing from the Spawner Inspector!")
 
-func _process(delta):
+func _physics_process(delta):
 	# Only run the heavy math once per second
 	check_timer -= delta
 	if check_timer <= 0:
@@ -25,6 +25,8 @@ func _process(delta):
 		manage_population()
 
 func manage_population():
+	if not npc_scene:
+		return
 	var active_cam = get_viewport().get_camera_3d()
 	if not active_cam:
 		return

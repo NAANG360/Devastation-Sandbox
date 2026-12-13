@@ -6,7 +6,8 @@ func _ready():
 	body_entered.connect(_on_body_entered)
 	
 	# Find the Manager in the scene tree automatically
-	manager = get_tree().current_scene.find_child("BackroomsManager", true, false)
+	if get_tree().current_scene:
+		manager = get_tree().current_scene.find_child("BackroomsManager", true, false)
 	
 	# 1. BUILD THE 3D DOOR AUTOMATICALLY
 	var mesh_instance = MeshInstance3D.new()

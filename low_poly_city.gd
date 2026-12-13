@@ -61,8 +61,9 @@ func _build_world_physics() -> void:
 	var processed := 0 
 	
 	for mesh_node in meshes: 
-		var mesh := mesh_node as MeshInstance3D 
-		if mesh == null or not mesh.mesh or _already_has_collision(mesh): 
+		if not is_instance_valid(mesh_node): continue
+		var mesh := mesh_node as MeshInstance3D
+		if mesh == null or not mesh.mesh or _already_has_collision(mesh):
 			continue 
 			
 		var full_name := _node_and_parent_name(mesh) 
@@ -78,8 +79,9 @@ func _build_world_physics() -> void:
 			
 		processed += 1 
 		
-		if processed % collision_batch_size == 0: 
-			await get_tree().process_frame 
+		if processed % collision_batch_size == 0:
+			await get_tree().process_frame
+			if not is_inside_tree(): return
 			
 	print("Low Poly City: generated %d collision bodies in batches." % processed) 
 

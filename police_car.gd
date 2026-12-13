@@ -9,6 +9,7 @@ var is_destroyed = false
 @onready var blue_light = get_node_or_null("BlueLight")
 var light_timer = 0.0
 var attack_timer = 0.0
+var ram_cooldown = 0.0
 
 # NEW: Tells the car to piss off if no one is wanted!
 var despawn_timer = 15.0
@@ -23,6 +24,7 @@ func _physics_process(delta):
 				blue_light.visible = !red_light.visible
 
 	if not is_multiplayer_authority() or is_destroyed: return
+	if ram_cooldown > 0.0: ram_cooldown -= delta
 	if not is_on_floor(): velocity.y -= gravity * delta
 
 	var target = null
@@ -45,7 +47,7 @@ func _physics_process(delta):
 			dir = dir.normalized()
 			
 			if is_on_wall():
-				var wall_normal = get_slide_collision(0).get_normal()
+				var wall_normal = get_wall_normal()
 				dir = (dir + wall_normal * 1.5).normalized()
 				
 			var target_angle = atan2(dir.x, dir.z)
@@ -74,12 +76,15 @@ func _physics_process(delta):
 
 	move_and_slide()
 
-	for i in get_slide_collision_count():
-		var col = get_slide_collision(i)
-		var collider = col.get_collider()
-		if collider is CharacterBody3D and collider.name.is_valid_int():
-			if collider.has_method("take_damage"):
-				collider.take_damage(40.0)
+	if ram_cooldown <= 0.0:
+		for i in get_slide_collision_count():
+			var col = get_slide_collision(i)
+			var collider = col.get_collider()
+			if collider is CharacterBody3D and collider.name.is_valid_int():
+				if collider.has_method("take_damage"):
+					collider.take_damage(40.0)
+					ram_cooldown = 0.75
+					break
 
 func _shoot_at(target):
 	var space_state = get_world_3d().direct_space_state
@@ -102,6 +107,7 @@ func _shoot_at(target):
 
 @rpc("any_peer", "call_local")
 func rpc_draw_tracer(start_pos: Vector3, end_pos: Vector3):
+	if not get_parent() or start_pos.distance_to(end_pos) < 0.05: return
 	var flash = OmniLight3D.new()
 	flash.light_color = Color(1.0, 0.8, 0.2)
 	flash.light_energy = 5.0
@@ -121,7 +127,8 @@ func rpc_draw_tracer(start_pos: Vector3, end_pos: Vector3):
 	tracer.material = mat
 	get_parent().add_child(tracer)
 	tracer.global_position = start_pos.lerp(end_pos, 0.5)
-	tracer.look_at(end_pos, Vector3.UP)
+	var up_vec = Vector3.FORWARD if abs((end_pos - start_pos).normalized().dot(Vector3.UP)) > 0.99 else Vector3.UP
+	tracer.look_at(end_pos, up_vec)
 	tracer.rotate_x(deg_to_rad(90))
 	
 	var flash_tween = create_tween()
@@ -169,7 +176,8 @@ func rpc_police_car_damage(amount):
 		for m in meshes:
 			m.material_override = burnt_mat
 		
-		await get_tree().create_timer(10.0).timeout
+		if is_inside_tree():
+			await get_tree().create_timer(10.0).timeout
 		queue_free()
 
 @rpc("any_peer", "call_local")
