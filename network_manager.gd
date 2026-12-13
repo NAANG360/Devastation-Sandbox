@@ -147,10 +147,14 @@ func _ready():
 	spawner.add_spawnable_scene("res://landrover.tscn")
 	spawner.add_spawnable_scene("res://defender.tscn")
 	
-	# Connect to the GlobalData ad signal to spawn vehicles
+	# Connect to GlobalData ad signals (Gift button + vehicle spawns)
 	if get_node_or_null("/root/GlobalData"):
 		if not GlobalData.reward_ad_completed.is_connected(_on_ad_reward_received):
 			GlobalData.reward_ad_completed.connect(_on_ad_reward_received)
+		if not GlobalData.reward_ad_failed.is_connected(_on_ad_failed_received):
+			GlobalData.reward_ad_failed.connect(_on_ad_failed_received)
+		if not GlobalData.reward_ad_dismissed.is_connected(_on_ad_dismissed_received):
+			GlobalData.reward_ad_dismissed.connect(_on_ad_dismissed_received)
 	
 	_setup_lobby_list()
 	_build_gift_button()
@@ -461,24 +465,60 @@ func _build_gift_button():
 	gift_layer.add_child(gift_btn)
 	add_child(gift_layer)
 
+func _update_gift_button_text():
+	if not is_instance_valid(gift_btn): return
+	var watches = GlobalData.chakra_ads_watched if get_node_or_null("/root/GlobalData") else 0
+	if watches > 0:
+		gift_btn.text = "🎁 Gift (" + str(watches) + "/5)"
+	else:
+		gift_btn.text = "🎁 Claim Gift"
+	gift_btn.disabled = false
+
 func _on_gift_clicked():
-	chakra_clicks += 1
-	if chakra_clicks < 5:
+	if not is_instance_valid(gift_btn) or gift_btn.disabled: return
+	var gd = get_node_or_null("/root/GlobalData")
+	if gd and gd.has_chakra_unlocked:
+		if is_instance_valid(gift_layer): gift_layer.queue_free()
+		return
+
+	# Only require the 5-tap unboxing before the first ad
+	if (not gd or gd.chakra_ads_watched == 0) and chakra_clicks < 4:
+		chakra_clicks += 1
 		gift_btn.text = "🎁 Opening... (" + str(5 - chakra_clicks) + ")"
 		var pop = create_tween()
 		gift_btn.scale = Vector2(0.9, 0.9)
 		gift_btn.pivot_offset = gift_btn.size / 2.0
 		pop.tween_property(gift_btn, "scale", Vector2(1.0, 1.0), 0.1).set_trans(Tween.TRANS_BOUNCE)
 	else:
+		chakra_clicks = 5
+		gift_btn.disabled = true
 		gift_btn.text = "Loading Ad..."
-		if get_node_or_null("/root/GlobalData"):
-			GlobalData.play_ad_for_code("9999")
+		if gd:
+			gd.play_ad_for_code("9999")
+
+func _on_ad_failed_received(code: String, _reason: String):
+	if code != "9999" or not is_instance_valid(gift_btn): return
+	gift_btn.text = "⚠️ Ad Failed - Retry"
+	get_tree().create_timer(2.0).timeout.connect(_update_gift_button_text)
+
+func _on_ad_dismissed_received(code: String, earned_reward: bool):
+	if code != "9999" or not is_instance_valid(gift_btn): return
+	if not earned_reward:
+		gift_btn.text = "⚠️ Watch Full Ad!"
+		get_tree().create_timer(2.0).timeout.connect(_update_gift_button_text)
 
 # ==========================================
-# NETWORK VEHICLE SPAWNER
+# NETWORK VEHICLE SPAWNER & GIFT REWARDS
 # ==========================================
 func _on_ad_reward_received(code: String):
-	# If the code isn't for a car, ignore it. GlobalData handles Chakra internally.
+	if code == "9999":
+		if GlobalData.has_chakra_unlocked:
+			if is_instance_valid(gift_layer): gift_layer.queue_free()
+			elif is_instance_valid(gift_btn): gift_btn.queue_free()
+		else:
+			_update_gift_button_text()
+		return
+
 	if code not in ["7771", "7772", "7773", "7774"]: return
 	
 	var car_paths = {

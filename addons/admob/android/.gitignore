@@ -1,2 +1,1 @@
-# Remove /bin folder line if you want to commit
-/bin
+# /bin is tracked so Android Gradle CI builds bundle the AdMob AARs
