@@ -17,6 +17,8 @@ var is_in_backrooms: bool = false
 var sanity_bar: ProgressBar
 var sanity_canvas: CanvasLayer
 var minimap_update_timer: float = 0.0
+var qte_manager: QTEManager = null
+var _stars_canvas: CanvasLayer = null
 
 const SPEED = 5.0
 const JUMP_VELOCITY = 4.5
@@ -202,6 +204,10 @@ func _ready():
 			minimap_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		if is_instance_valid(minimap_cam):
 			minimap_cam.far = 260.0
+		_ensure_stars_ui()
+		qte_manager = QTEManager.new()
+		qte_manager.name = "QTEManager"
+		add_child(qte_manager)
 			
 	if health_bar:
 		health_bar.max_value = max_health
@@ -689,19 +695,42 @@ func _spawn_procedural_water():
 	get_tree().current_scene.add_child(procedural_water)
 	procedural_water.global_position = Vector3(global_position.x, -15.0, global_position.z)
 
+func _ensure_stars_ui():
+	if is_instance_valid(stars_label):
+		return
+	_stars_canvas = CanvasLayer.new()
+	_stars_canvas.layer = 55
+	add_child(_stars_canvas)
+	var lbl := Label.new()
+	lbl.name = "StarsLabel"
+	lbl.visible = false
+	lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	lbl.offset_left = -260
+	lbl.offset_right = -20
+	lbl.offset_top = 18
+	lbl.offset_bottom = 66
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lbl.add_theme_font_size_override("font_size", 34)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.15))
+	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	lbl.add_theme_constant_override("outline_size", 6)
+	_stars_canvas.add_child(lbl)
+	stars_label = lbl
+
 func _update_wanted_ui():
-	var new_wanted = int(evil_points / 3.0) 
+	if is_multiplayer_authority():
+		_ensure_stars_ui()
+	var new_wanted = int(evil_points / 3.0)
 	if new_wanted != wanted_level:
 		wanted_level = new_wanted
 		if wanted_level > 0:
 			var stars = ""
 			for i in range(wanted_level): stars += "★"
-			if stars_label:
+			if is_instance_valid(stars_label):
 				stars_label.text = stars
 				stars_label.visible = true
-				# Fixed Stars Layering - Shoved down below the minimap
-				stars_label.position.y = 220 
-		else: rpc_clear_stars() 
+		else:
+			rpc_clear_stars()
 
 # ==========================================
 # SERVER-SYNCED CRIME POINTS
@@ -738,22 +767,30 @@ func rpc_clear_stars():
 @rpc("any_peer", "call_local")
 func rpc_spawn_police():
 	if not multiplayer.is_server(): return
-	if global_position.y < -15 or global_position.y > 5000: return
+	var origin_pos: Vector3 = global_position
+	if is_instance_valid(current_car) and current_car is Node3D:
+		origin_pos = (current_car as Node3D).global_position
+	if origin_pos.y < -15.0 or origin_pos.y > 4000.0: return
+
 	var active_cops = 0
 	for node in get_parent().get_children():
 		if "attack_timer" in node and node.has_method("_shoot_at"):
 			active_cops += 1
 	if active_cops >= 10: return
-	
+
+	var npc_scene_res: PackedScene = police_npc_scene if police_npc_scene else load("res://PoliceNPC.tscn")
+	var car_scene_res: PackedScene = police_car_scene if police_car_scene else load("res://police_car.tscn")
+
 	var spawn_dir = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
-	var drop_pos = global_position + (spawn_dir * randf_range(25.0, 45.0)) + Vector3(0, 5, 0)
-	if wanted_level >= 3 and police_car_scene:
-		var cop_car = police_car_scene.instantiate()
+	if spawn_dir.length() < 0.01: spawn_dir = Vector3.FORWARD
+	var drop_pos = origin_pos + (spawn_dir * randf_range(22.0, 40.0)) + Vector3(0, 3.0, 0)
+	if wanted_level >= 3 and car_scene_res:
+		var cop_car = car_scene_res.instantiate()
 		cop_car.name = "PoliceCar_" + str(randi() % 10000) + "_" + str(Time.get_ticks_msec())
 		get_parent().add_child(cop_car, true)
 		cop_car.global_position = drop_pos
-	elif police_npc_scene:
-		var cop = police_npc_scene.instantiate()
+	elif npc_scene_res:
+		var cop = npc_scene_res.instantiate()
 		cop.name = "PoliceNPC_" + str(randi() % 10000) + "_" + str(Time.get_ticks_msec())
 		get_parent().add_child(cop, true)
 		cop.global_position = drop_pos
@@ -795,6 +832,23 @@ func rpc_take_damage(amount):
 		else: _spawn_no_effect_text()
 		return 
 	if is_dead: return 
+	# Trigger a Reflex Counter-Dodge QTE on heavy hits or low health!
+	if is_multiplayer_authority() and is_instance_valid(qte_manager) and (amount >= 15.0 or current_health < 55.0):
+		qte_manager.start_qte(
+			"INCOMING ATTACK!",
+			"⚡ COUNTER DODGE!",
+			1,
+			1.8,
+			func():
+				current_health = minf(current_health + 20.0, max_health)
+				if health_bar: health_bar.value = current_health
+				velocity += Vector3(0, 6.0, 0)
+				if get_parent():
+					for n in get_parent().get_children():
+						if n != self and n is CharacterBody3D and n.global_position.distance_to(global_position) < 8.0:
+							var push: Vector3 = (n.global_position - global_position).normalized()
+							n.velocity += (push + Vector3(0, 0.6, 0)) * 22.0
+		)
 	current_health -= amount
 	if health_bar: health_bar.value = current_health
 	if cam and is_multiplayer_authority():
@@ -937,7 +991,7 @@ func rpc_perform_attack(w_name: String, origin: Vector3, dir: Vector3):
 			if c.has_method("take_damage") or c.has_method("TakeDamage"): 
 				if c.has_method("take_damage"): c.take_damage(melee_dmg)
 				else: c.TakeDamage(melee_dmg)
-				if not c is CharacterBody3D or c != self: rpc("rpc_add_crime_points", 1.0)
+				if not c is CharacterBody3D or c != self: rpc("rpc_add_crime_points", 1.5)
 			
 	elif w_name == "Pistol":
 		if gun_sound: gun_sound.play()
@@ -1000,7 +1054,7 @@ func _rpc_hitscan(origin: Vector3, aim_dir: Vector3, max_dist: float, damage: fl
 		if c.has_method("take_damage") or c.has_method("TakeDamage"): 
 			if c.has_method("take_damage"): c.take_damage(damage)
 			else: c.TakeDamage(damage)
-			if not c is CharacterBody3D or c != self: rpc("rpc_add_crime_points", 1.0)
+			if not c is CharacterBody3D or c != self: rpc("rpc_add_crime_points", 1.5)
 			
 	var chest_pos = global_position + Vector3(0, 1.2, 0)
 	if chest_pos.distance_to(hit_pos) < 0.1: return 

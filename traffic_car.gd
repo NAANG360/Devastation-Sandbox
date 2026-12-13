@@ -256,11 +256,26 @@ func _physics_process(delta: float):
 
 func _enter_car():
 	is_player_driven = true
+	var was_npc_driven: bool = has_npc_driver
 	if has_npc_driver:
 		has_npc_driver = false
 		if is_instance_valid(npc_driver_visual):
 			npc_driver_visual.queue_free()
 		_eject_npc_driver()
+		# Grand Theft Auto: instant wanted star + Hijack Struggle QTE!
+		if is_instance_valid(player) and player.has_method("rpc_add_star"):
+			player.rpc("rpc_add_star")
+		if is_instance_valid(player):
+			var qte = player.get("qte_manager")
+			if is_instance_valid(qte) and qte.has_method("start_qte"):
+				qte.start_qte(
+					"CAR HIJACK!",
+					"🔥 YANK & BOOST!",
+					3,
+					2.5,
+					func(): current_forward_speed = top_speed * 1.15,
+					func(): current_forward_speed = 0.0
+				)
 
 	if is_instance_valid(player_cam): player_cam.current = false
 	if is_instance_valid(car_cam): car_cam.make_current()
@@ -357,8 +372,19 @@ func _process_player_driving(delta: float):
 	velocity.x = lerpf(velocity.x, target_vel.x, drift_grip * delta)
 	velocity.z = lerpf(velocity.z, target_vel.z, drift_grip * delta)
 
+	var is_drifting: bool = (visual_speed > 10.0 and absf(steer) > 0.4)
 	if drift_particles:
-		drift_particles.emitting = (visual_speed > 10.0 and absf(steer) > 0.4)
+		drift_particles.emitting = is_drifting
+	if is_drifting and visual_speed > 14.0 and is_instance_valid(player):
+		var qte = player.get("qte_manager")
+		if is_instance_valid(qte) and qte.has_method("start_qte"):
+			qte.start_qte(
+				"DRIFT OVERDRIVE!",
+				"⚡ NITRO BOOST!",
+				1,
+				1.8,
+				func(): current_forward_speed = top_speed * 1.35
+			)
 
 	# Hit-and-run damage
 	if ram_cooldown <= 0.0 and visual_speed > 6.0:

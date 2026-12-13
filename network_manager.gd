@@ -453,12 +453,12 @@ func _build_gift_button():
 	gift_btn.add_theme_stylebox_override("normal", style)
 	gift_btn.add_theme_stylebox_override("hover", style)
 	gift_btn.add_theme_stylebox_override("pressed", style)
-	gift_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	gift_btn.custom_minimum_size = Vector2(160, 60)
-	gift_btn.offset_left = -180
-	gift_btn.offset_top = 20
+	gift_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	gift_btn.custom_minimum_size = Vector2(170, 58)
+	gift_btn.offset_left = -190
+	gift_btn.offset_top = -85
 	gift_btn.offset_right = -20
-	gift_btn.offset_bottom = 80
+	gift_btn.offset_bottom = -27
 	gift_btn.pressed.connect(_on_gift_clicked)
 	gift_layer = CanvasLayer.new()
 	gift_layer.layer = 50
@@ -481,20 +481,14 @@ func _on_gift_clicked():
 		if is_instance_valid(gift_layer): gift_layer.queue_free()
 		return
 
-	# Only require the 5-tap unboxing before the first ad
-	if (not gd or gd.chakra_ads_watched == 0) and chakra_clicks < 4:
-		chakra_clicks += 1
-		gift_btn.text = "🎁 Opening... (" + str(5 - chakra_clicks) + ")"
-		var pop = create_tween()
-		gift_btn.scale = Vector2(0.9, 0.9)
-		gift_btn.pivot_offset = gift_btn.size / 2.0
-		pop.tween_property(gift_btn, "scale", Vector2(1.0, 1.0), 0.1).set_trans(Tween.TRANS_BOUNCE)
-	else:
-		chakra_clicks = 5
-		gift_btn.disabled = true
-		gift_btn.text = "Loading Ad..."
-		if gd:
-			gd.play_ad_for_code("9999")
+	var pop = create_tween()
+	gift_btn.scale = Vector2(0.92, 0.92)
+	gift_btn.pivot_offset = gift_btn.size / 2.0
+	pop.tween_property(gift_btn, "scale", Vector2(1.0, 1.0), 0.1).set_trans(Tween.TRANS_BOUNCE)
+	gift_btn.disabled = true
+	gift_btn.text = "Loading Ad..."
+	if gd:
+		gd.play_ad_for_code("9999")
 
 func _on_ad_failed_received(code: String, _reason: String):
 	if code != "9999" or not is_instance_valid(gift_btn): return

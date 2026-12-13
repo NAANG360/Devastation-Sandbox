@@ -51,24 +51,32 @@ func manage_population():
 	var space_state = get_world_3d().direct_space_state
 	var attempts = 0
 	
+	var tm: Node = get_tree().current_scene.find_child("TrafficManager", true, false) if get_tree().current_scene else null
+
 	while active_npcs.size() < max_npcs and attempts < 10:
 		attempts += 1
-		
+
+		# Prefer spawning directly on footpaths if TrafficManager has built the footpath graph
+		if is_instance_valid(tm) and tm.has_method("has_footpaths") and tm.has_footpaths():
+			var fp_pos: Vector3 = tm.get_random_footpath_near(center_pos, min_spawn_dist, max_spawn_dist)
+			if fp_pos != Vector3.INF:
+				var new_npc = npc_scene.instantiate()
+				add_child(new_npc)
+				new_npc.global_position = fp_pos + Vector3(0, 0.8, 0)
+				active_npcs.append(new_npc)
+				continue
+
 		var random_angle = randf_range(0, TAU)
 		var random_dist = randf_range(min_spawn_dist, max_spawn_dist)
-		
 		var spawn_x = center_pos.x + (cos(random_angle) * random_dist)
 		var spawn_z = center_pos.z + (sin(random_angle) * random_dist)
-		
 		var ray_origin = Vector3(spawn_x, 100.0, spawn_z)
 		var ray_end = Vector3(spawn_x, -10.0, spawn_z)
-		
 		var query = PhysicsRayQueryParameters3D.create(ray_origin, ray_end)
 		var result = space_state.intersect_ray(query)
-		
+
 		if result and result.position.y <= street_level_max_y:
 			var new_npc = npc_scene.instantiate()
 			add_child(new_npc)
-			
 			new_npc.global_position = result.position + Vector3(0, 1.0, 0)
 			active_npcs.append(new_npc)
