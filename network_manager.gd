@@ -488,15 +488,15 @@ func _on_gift_clicked():
 	gift_btn.disabled = true
 	gift_btn.text = "Loading Ad..."
 	if gd:
-		gd.play_ad_for_code("9999")
+		gd.play_ad_for_code("chakra_gift")
 
 func _on_ad_failed_received(code: String, _reason: String):
-	if code != "9999" or not is_instance_valid(gift_btn): return
+	if code != "chakra_gift" or not is_instance_valid(gift_btn): return
 	gift_btn.text = "⚠️ Ad Failed - Retry"
 	get_tree().create_timer(2.0).timeout.connect(_update_gift_button_text)
 
 func _on_ad_dismissed_received(code: String, earned_reward: bool):
-	if code != "9999" or not is_instance_valid(gift_btn): return
+	if code != "chakra_gift" or not is_instance_valid(gift_btn): return
 	if not earned_reward:
 		gift_btn.text = "⚠️ Watch Full Ad!"
 		get_tree().create_timer(2.0).timeout.connect(_update_gift_button_text)
@@ -504,13 +504,31 @@ func _on_ad_dismissed_received(code: String, earned_reward: bool):
 # ==========================================
 # NETWORK VEHICLE SPAWNER & GIFT REWARDS
 # ==========================================
+const ROTATION_BASE_CARS: Array[String] = [
+	"res://cube_car.tscn",
+	"res://Rangerover.tscn",
+	"res://landrover.tscn",
+	"res://defender.tscn"
+]
+
 func _on_ad_reward_received(code: String):
-	if code == "9999":
+	if code == "chakra_gift":
 		if GlobalData.has_chakra_unlocked:
 			if is_instance_valid(gift_layer): gift_layer.queue_free()
 			elif is_instance_valid(gift_btn): gift_btn.queue_free()
 		else:
 			_update_gift_button_text()
+		return
+
+	if code == "9999":
+		var rot_idx: int = GlobalData.phone_car_rotation_index if get_node_or_null("/root/GlobalData") else 0
+		if get_node_or_null("/root/GlobalData"):
+			GlobalData.phone_car_rotation_index = rot_idx + 1
+		var my_id: int = multiplayer.get_unique_id()
+		if multiplayer.is_server():
+			_execute_rotation_car_spawn(my_id, rot_idx)
+		else:
+			rpc_id(1, "_request_rotation_car_spawn", my_id, rot_idx)
 		return
 
 	if code not in ["7771", "7772", "7773", "7774"]: return
@@ -531,6 +549,43 @@ func _on_ad_reward_received(code: String):
 		rpc_id(1, "_request_car_spawn", my_id, chosen_car)
 
 @rpc("any_peer", "call_local", "reliable")
+func _request_rotation_car_spawn(player_id: int, rot_idx: int):
+	if not multiplayer.is_server(): return
+	_execute_rotation_car_spawn(player_id, rot_idx)
+
+func _execute_rotation_car_spawn(player_id: int, rot_idx: int):
+	var tm: Node = get_tree().current_scene.find_child("TrafficManager", true, false) if get_tree().current_scene else null
+	var tm_count: int = 0
+	if is_instance_valid(tm) and tm.has_method("get_template_count"):
+		tm_count = int(tm.get_template_count())
+
+	var total_cars: int = ROTATION_BASE_CARS.size() + tm_count
+	var slot: int = posmod(rot_idx, maxi(total_cars, 1))
+
+	if slot < ROTATION_BASE_CARS.size():
+		_execute_car_spawn(player_id, ROTATION_BASE_CARS[slot])
+		return
+
+	var player_node: Node3D = get_node_or_null(str(player_id)) as Node3D
+	if not is_instance_valid(player_node) and get_tree().current_scene:
+		player_node = get_tree().current_scene.find_child(str(player_id), true, false) as Node3D
+	var spawn_pos: Vector3 = Vector3.ZERO
+	var forward_dir: Vector3 = Vector3(0, 0, 1)
+	if is_instance_valid(player_node):
+		spawn_pos = player_node.global_position
+		forward_dir = -player_node.global_transform.basis.z.normalized()
+		spawn_pos += forward_dir * 6.0
+		spawn_pos.y += 1.5
+		var old_car = player_node.get("active_car_instance")
+		var cur_car = player_node.get("current_car")
+		if is_instance_valid(old_car) and old_car != cur_car:
+			old_car.queue_free()
+
+	var spawned = tm.spawn_parked_template_car(slot - ROTATION_BASE_CARS.size(), spawn_pos, forward_dir, player_node)
+	if is_instance_valid(spawned) and is_instance_valid(player_node) and "active_car_instance" in player_node:
+		player_node.active_car_instance = spawned
+
+@rpc("any_peer", "call_local", "reliable")
 func _request_car_spawn(player_id: int, car_path: String):
 	if not multiplayer.is_server(): return
 	_execute_car_spawn(player_id, car_path)
@@ -543,8 +598,12 @@ func _execute_car_spawn(player_id: int, car_path: String):
 	if is_instance_valid(player_node):
 		spawn_pos = player_node.global_position
 		forward_dir = -player_node.global_transform.basis.z.normalized()
-		spawn_pos += forward_dir * 5.0
-		spawn_pos.y += 2.0 
+		spawn_pos += forward_dir * 5.5
+		spawn_pos.y += 2.0
+		var old_car = player_node.get("active_car_instance")
+		var cur_car = player_node.get("current_car")
+		if is_instance_valid(old_car) and old_car != cur_car:
+			old_car.queue_free()
 		
 	var car_scene = load(car_path)
 	if car_scene:

@@ -16,6 +16,7 @@ var prev_waypoint_idx: int = -1
 
 var is_player_driven: bool = false
 var has_npc_driver: bool = true
+var is_phone_spawned: bool = false
 var is_destroyed: bool = false
 var health: float = 140.0
 
@@ -92,6 +93,15 @@ func setup_vehicle(visual_root: Node3D, bounds: AABB, manager: Node, start_wp: i
 	add_child(rotator)
 
 	last_pos_check = global_position
+
+func set_parked_for_player(owner_player: Node3D = null):
+	has_npc_driver = false
+	is_phone_spawned = true
+	if is_instance_valid(owner_player):
+		player = owner_player
+	if is_instance_valid(npc_driver_visual):
+		npc_driver_visual.queue_free()
+		npc_driver_visual = null
 
 func _build_npc_driver(size: Vector3):
 	npc_driver_visual = Node3D.new()

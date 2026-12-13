@@ -45,6 +45,7 @@ var is_ad_loading: bool = false
 var is_ad_showing: bool = false
 var pending_code: String = ""
 var active_reward_code: String = ""
+var phone_car_rotation_index: int = 0
 var _reward_earned_for_current_ad: bool = false
 var _pending_request_gen: int = 0
 
@@ -218,7 +219,7 @@ func _on_reward_earned(_rewarded_item):
 	var local_player = _get_local_player()
 
 	match code:
-		"9999":
+		"chakra_gift":
 			chakra_ads_watched += 1
 			print("[AdMob] Chakra ad watched. Total: ", chakra_ads_watched, "/5")
 			if chakra_ads_watched >= 5 and not has_chakra_unlocked:
@@ -227,6 +228,21 @@ func _on_reward_earned(_rewarded_item):
 				if local_player and local_player.has_method("live_unlock_chakra"):
 					local_player.live_unlock_chakra()
 			save_data()
+
+		"9999":
+			# Handled by NetworkManager._on_ad_reward_received("9999") for full car rotation;
+			# fallback here only if NetworkManager isn't connected.
+			if reward_ad_completed.get_connections().is_empty():
+				var base_cars: Array[String] = [
+					"res://cube_car.tscn",
+					"res://Rangerover.tscn",
+					"res://landrover.tscn",
+					"res://defender.tscn"
+				]
+				var chosen: String = base_cars[phone_car_rotation_index % base_cars.size()]
+				phone_car_rotation_index += 1
+				if local_player and local_player.has_method("spawn_specific_car"):
+					local_player.spawn_specific_car(chosen)
 
 		"7771", "7772", "7773", "7774":
 			# Only fallback-spawn here if NetworkManager isn't listening to reward_ad_completed

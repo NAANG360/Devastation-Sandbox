@@ -696,26 +696,56 @@ func _spawn_procedural_water():
 	procedural_water.global_position = Vector3(global_position.x, -15.0, global_position.z)
 
 func _ensure_stars_ui():
-	if is_instance_valid(stars_label):
+	if not is_instance_valid(stars_label):
+		_stars_canvas = CanvasLayer.new()
+		_stars_canvas.layer = 55
+		add_child(_stars_canvas)
+		var lbl := Label.new()
+		lbl.name = "StarsLabel"
+		lbl.visible = false
+		lbl.add_theme_font_size_override("font_size", 32)
+		lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.15))
+		lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+		lbl.add_theme_constant_override("outline_size", 6)
+		_stars_canvas.add_child(lbl)
+		stars_label = lbl
+	call_deferred("_position_stars_below_minimap")
+
+func _position_stars_below_minimap():
+	if not is_instance_valid(stars_label):
 		return
-	_stars_canvas = CanvasLayer.new()
-	_stars_canvas.layer = 55
-	add_child(_stars_canvas)
-	var lbl := Label.new()
-	lbl.name = "StarsLabel"
-	lbl.visible = false
-	lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	lbl.offset_left = -260
-	lbl.offset_right = -20
-	lbl.offset_top = 18
-	lbl.offset_bottom = 66
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	lbl.add_theme_font_size_override("font_size", 34)
-	lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.15))
-	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
-	lbl.add_theme_constant_override("outline_size", 6)
-	_stars_canvas.add_child(lbl)
-	stars_label = lbl
+	var mm_ctrl: Control = null
+	if is_instance_valid(minimap_viewport):
+		var p_node: Node = minimap_viewport.get_parent()
+		if p_node is Control:
+			mm_ctrl = p_node as Control
+			var gp_node: Node = mm_ctrl.get_parent()
+			if gp_node is Control:
+				var gp_ctrl: Control = gp_node as Control
+				var vp_w: float = get_viewport().get_visible_rect().size.x
+				if gp_ctrl.size.x > 0.0 and gp_ctrl.size.x < vp_w * 0.55:
+					mm_ctrl = gp_ctrl
+
+	if is_instance_valid(mm_ctrl):
+		var rect: Rect2 = mm_ctrl.get_global_rect()
+		if rect.size.x > 20.0 and rect.size.y > 20.0:
+			stars_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+			var w: float = maxf(rect.size.x, 190.0)
+			var vp_size: Vector2 = get_viewport().get_visible_rect().size
+			var on_right: bool = rect.get_center().x > vp_size.x * 0.5
+			var pos_x: float = (rect.end.x - w) if on_right else rect.position.x
+			stars_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if on_right else HORIZONTAL_ALIGNMENT_LEFT
+			stars_label.global_position = Vector2(pos_x, rect.end.y + 8.0)
+			stars_label.size = Vector2(w, 44.0)
+			return
+
+	# Fallback right below default top-right minimap area
+	stars_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	stars_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	stars_label.offset_left = -220
+	stars_label.offset_right = -20
+	stars_label.offset_top = 215
+	stars_label.offset_bottom = 260
 
 func _update_wanted_ui():
 	if is_multiplayer_authority():
@@ -727,6 +757,7 @@ func _update_wanted_ui():
 			var stars = ""
 			for i in range(wanted_level): stars += "★"
 			if is_instance_valid(stars_label):
+				_position_stars_below_minimap()
 				stars_label.text = stars
 				stars_label.visible = true
 		else:

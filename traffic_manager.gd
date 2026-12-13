@@ -443,7 +443,7 @@ func _manage_traffic():
 		if not is_instance_valid(car) or car.is_queued_for_deletion():
 			active_cars.remove_at(i)
 			continue
-		if car.is_player_driven:
+		if car.is_player_driven or car.is_phone_spawned:
 			continue
 		var dist: float = Vector2(car.global_position.x, car.global_position.z).distance_to(Vector2(center.x, center.z))
 		if dist > despawn_dist:
@@ -487,3 +487,30 @@ func _manage_traffic():
 		car.rotation.y = atan2(-look_dir.x, -look_dir.z)
 
 	active_cars.append(car)
+
+func get_template_count() -> int:
+	return templates.size()
+
+func spawn_parked_template_car(template_idx: int, spawn_pos: Vector3, forward_dir: Vector3, player_node: Node3D = null) -> TrafficCar:
+	if templates.is_empty():
+		return null
+	var safe_idx: int = posmod(template_idx, templates.size())
+	var tmpl: CarTemplate = templates[safe_idx]
+	if tmpl == null or not is_instance_valid(tmpl.root_node):
+		return null
+
+	var car: TrafficCar = TrafficCar.new()
+	car.name = "PhoneCar_" + str(Time.get_ticks_msec())
+	car.cruise_speed = 14.0
+	var visual_copy: Node3D = tmpl.root_node.duplicate(Node.DUPLICATE_USE_INSTANTIATION) as Node3D
+	add_child(car)
+	car.setup_vehicle(visual_copy, tmpl.bounds, self, -1, -1, tmpl.faces_backwards)
+	car.set_parked_for_player(player_node)
+	car.global_position = spawn_pos
+
+	var flat_dir: Vector3 = Vector3(forward_dir.x, 0.0, forward_dir.z)
+	if flat_dir.length() > 0.01:
+		flat_dir = flat_dir.normalized()
+		car.rotation.y = atan2(-flat_dir.x, -flat_dir.z)
+
+	return car
