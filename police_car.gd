@@ -14,6 +14,15 @@ var ram_cooldown = 0.0
 # NEW: Tells the car to piss off if no one is wanted!
 var despawn_timer = 15.0
 
+func _ready():
+	if red_light: red_light.shadow_enabled = false
+	if blue_light: blue_light.shadow_enabled = false
+	if not has_node("WheelRotator"):
+		var wr := WheelRotator.new()
+		wr.name = "WheelRotator"
+		wr.model_faces_backwards = true
+		add_child(wr)
+
 func _physics_process(delta):
 	if not is_destroyed:
 		light_timer -= delta

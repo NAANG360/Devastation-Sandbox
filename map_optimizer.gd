@@ -1,9 +1,9 @@
 extends Node 
 
 @export var city_map: Node3D 
-@export var render_distance: float = 200.0 
-@export var batch_size: int = 32 
-@export var small_shadow_cutoff: float = 3.0 
+@export var render_distance: float = 130.0
+@export var batch_size: int = 32
+@export var small_shadow_cutoff: float = 8.0
 
 var protected_ground: Node 
 
@@ -19,8 +19,14 @@ func _ready():
 	if not protected_ground and get_tree().current_scene: 
 		protected_ground = get_tree().current_scene.find_child("City Ground_Color_0_77", true, false) 
 
+	# Clamp excessive inspector render distances on mobile for smooth FPS
+	if OS.has_feature("android") or OS.has_feature("mobile"):
+		render_distance = minf(render_distance, 130.0)
+		small_shadow_cutoff = maxf(small_shadow_cutoff, 8.0)
+
 	# Run the optimizer in the background so the game doesn't freeze
-	call_deferred("_optimize_map") 
+	call_deferred("_optimize_map")
+	call_deferred("_ensure_traffic_manager")
 
 func _optimize_map() -> void: 
 	var processed: int = 0 
@@ -39,15 +45,17 @@ func _optimize_map() -> void:
 			
 		var geometry: GeometryInstance3D = node as GeometryInstance3D 
 		
-		# If it's the floor, NEVER hide it (prevents looking into the void)
-		if _is_critical_floor(geometry): 
-			geometry.visibility_range_end = 0.0 
-			geometry.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED 
+		# If it's the floor, NEVER hide it, but disable shadow casting (floors receive shadows)
+		if _is_critical_floor(geometry):
+			geometry.visibility_range_end = 0.0
+			geometry.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else: 
 			# If it's a building/prop, hide it when the player is far away
-			geometry.visibility_range_end = render_distance 
-			geometry.visibility_range_end_margin = 20.0 
+			geometry.visibility_range_end = render_distance
+			geometry.visibility_range_end_margin = 15.0
 			geometry.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			geometry.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			
 			# Disable shadows on tiny objects to save GPU performance
 			_disable_tiny_mesh_shadows(geometry) 
@@ -94,3 +102,13 @@ func _disable_tiny_mesh_shadows(geometry: GeometryInstance3D) -> void:
 	# If the object is smaller than the cutoff, disable its shadows
 	if aabb.size.x < small_shadow_cutoff and aabb.size.y < small_shadow_cutoff and aabb.size.z < small_shadow_cutoff: 
 		geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _ensure_traffic_manager():
+	if not is_inside_tree() or not get_tree().current_scene:
+		return
+	if get_tree().current_scene.find_child("TrafficManager", true, false):
+		return
+	var tm := TrafficManager.new()
+	tm.name = "TrafficManager"
+	tm.city_map = city_map
+	get_tree().current_scene.add_child(tm)

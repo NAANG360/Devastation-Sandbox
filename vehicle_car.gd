@@ -33,10 +33,22 @@ var health: float = 150.0
 var is_destroyed: bool = false
 
 func _ready():
-	if car_cam: car_cam.current = false
-	if interior_cam: interior_cam.current = false
-	if left_light: left_light.visible = false
-	if right_light: right_light.visible = false
+	if car_cam:
+		car_cam.current = false
+		car_cam.far = 180.0
+	if interior_cam:
+		interior_cam.current = false
+		interior_cam.far = 180.0
+	if left_light:
+		left_light.visible = false
+		left_light.shadow_enabled = false
+	if right_light:
+		right_light.visible = false
+		right_light.shadow_enabled = false
+	if not has_node("WheelRotator"):
+		var wr := WheelRotator.new()
+		wr.name = "WheelRotator"
+		add_child(wr)
 
 func _physics_process(delta):
 	if not is_active_car or not is_inside_tree(): return

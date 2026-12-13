@@ -41,15 +41,13 @@ sky_material = SubResource("ProceduralSkyMaterial_2cqfq")
 [sub_resource type="Environment" id="Environment_272bh"]
 background_mode = 2
 sky = SubResource("Sky_7mycd")
-glow_enabled = true
-glow_bloom = 0.2
-glow_blend_mode = 0
+glow_enabled = false
 fog_enabled = true
-fog_light_color = Color(0.007843138, 0.050980393, 0.06666667, 1)
+fog_light_color = Color(0.55, 0.65, 0.78, 1)
+fog_density = 0.0045
 fog_sky_affect = 0.0
-volumetric_fog_density = 0.02
-volumetric_fog_albedo = Color(0.008329373, 0.0506035, 0.06639871, 1)
-adjustment_enabled = true
+volumetric_fog_enabled = false
+adjustment_enabled = false
 adjustment_brightness = 1.1
 adjustment_contrast = 1.1
 adjustment_saturation = 1.2
@@ -415,6 +413,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.10642457, 26.76509, -0.492
 light_energy = 0.005
 shadow_enabled = true
 directional_shadow_mode = 0
+directional_shadow_max_distance = 55.0
+directional_shadow_fade_start = 0.8
 script = ExtResource("1")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=143403897]
@@ -441,7 +441,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 52.1, -21, 60.608967)
 
 [node name="MapOptimizer" parent="." unique_id=310251827 node_paths=PackedStringArray("city_map") instance=ExtResource("7")]
 city_map = NodePath("../maincity")
-render_distance = 249.455
+render_distance = 130.0
 
 [node name="NPC_Spawner" parent="." unique_id=1306122359 instance=ExtResource("8")]
 max_npcs = 10

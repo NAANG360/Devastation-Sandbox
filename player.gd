@@ -16,6 +16,7 @@ var sanity: float = 100.0
 var is_in_backrooms: bool = false
 var sanity_bar: ProgressBar
 var sanity_canvas: CanvasLayer
+var minimap_update_timer: float = 0.0
 
 const SPEED = 5.0
 const JUMP_VELOCITY = 4.5
@@ -190,8 +191,17 @@ func _ready():
 		rpc_equip_weapon("Fists")
 		return
 	else:
-		if cam: cam.make_current()
-		if is_instance_valid(minimap_viewport): minimap_viewport.world_3d = get_viewport().world_3d
+		if cam:
+			cam.make_current()
+			cam.far = 180.0
+		if is_instance_valid(minimap_viewport):
+			minimap_viewport.world_3d = get_viewport().world_3d
+			minimap_viewport.msaa_3d = Viewport.MSAA_DISABLED
+			minimap_viewport.positional_shadow_atlas_size = 0
+			minimap_viewport.scaling_3d_scale = 0.5
+			minimap_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		if is_instance_valid(minimap_cam):
+			minimap_cam.far = 260.0
 			
 	if health_bar:
 		health_bar.max_value = max_health
@@ -472,6 +482,10 @@ func _physics_process(delta):
 	if is_instance_valid(minimap_cam):
 		minimap_cam.global_position = Vector3(global_position.x, 200.0, global_position.z)
 		minimap_cam.global_rotation_degrees = Vector3(-90, 0, 0)
+		minimap_update_timer -= delta
+		if minimap_update_timer <= 0.0 and is_instance_valid(minimap_viewport):
+			minimap_update_timer = 0.25
+			minimap_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if is_instance_valid(minimap_pointer) and is_instance_valid(cam):
 		minimap_pointer.global_rotation = Vector3(deg_to_rad(-90), cam.global_rotation.y, 0)
 	

@@ -33,12 +33,27 @@ var current_steering: float = 0.0
 var health: float = 150.0
 var is_destroyed: bool = false
 var ram_cooldown: float = 0.0
+var drift_particles: CPUParticles3D = null
 
 func _ready():
-	if car_cam: car_cam.current = false
-	if interior_cam: interior_cam.current = false
-	if left_light: left_light.visible = false
-	if right_light: right_light.visible = false
+	if car_cam:
+		car_cam.current = false
+		car_cam.far = 180.0
+	if interior_cam:
+		interior_cam.current = false
+		interior_cam.far = 180.0
+	if left_light:
+		left_light.visible = false
+		left_light.shadow_enabled = false
+	if right_light:
+		right_light.visible = false
+		right_light.shadow_enabled = false
+	if not has_node("WheelRotator"):
+		var wr := WheelRotator.new()
+		wr.name = "WheelRotator"
+		wr.model_faces_backwards = model_faces_backwards
+		add_child(wr)
+	_setup_drift_smoke()
 
 func _physics_process(delta):
 	if not is_inside_tree(): return
@@ -139,6 +154,10 @@ func _physics_process(delta):
 		var target_velocity = forward_dir * current_forward_speed
 		velocity.x = lerp(velocity.x, target_velocity.x, drift_grip * delta)
 		velocity.z = lerp(velocity.z, target_velocity.z, drift_grip * delta)
+		if is_instance_valid(car_cam):
+			car_cam.fov = lerpf(car_cam.fov, clampf(72.0 + visual_speed * 0.7, 72.0, 95.0), 5.0 * delta)
+		if is_instance_valid(drift_particles):
+			drift_particles.emitting = (visual_speed > 10.0 and absf(steer) > 0.35)
 		
 		if ram_cooldown <= 0.0:
 			for i in get_slide_collision_count():
@@ -230,3 +249,29 @@ func _exit_car():
 func _exit_tree():
 	if in_car:
 		_exit_car()
+
+func _setup_drift_smoke():
+	drift_particles = CPUParticles3D.new()
+	drift_particles.name = "DriftSmoke"
+	drift_particles.emitting = false
+	drift_particles.amount = 14
+	drift_particles.lifetime = 0.5
+	drift_particles.local_coords = false
+	var sm := SphereMesh.new()
+	sm.radius = 0.22
+	sm.height = 0.44
+	sm.radial_segments = 6
+	sm.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.85, 0.85, 0.85, 0.45)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = mat
+	drift_particles.mesh = sm
+	drift_particles.direction = Vector3(0, 1, 0)
+	drift_particles.spread = 35.0
+	drift_particles.initial_velocity_min = 1.0
+	drift_particles.initial_velocity_max = 2.5
+	drift_particles.gravity = Vector3(0, 1.5, 0)
+	drift_particles.position = Vector3(0, 0.25, -1.8 if model_faces_backwards else 1.8)
+	add_child(drift_particles)
