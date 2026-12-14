@@ -33,6 +33,7 @@ var current_steering: float = 0.0
 var health: float = 150.0
 var is_destroyed: bool = false
 var ram_cooldown: float = 0.0
+var airtime_accum: float = 0.0
 var drift_particles: CPUParticles3D = null
 
 func _ready():
@@ -76,8 +77,16 @@ func _physics_process(delta):
 	if interact_cooldown > 0: interact_cooldown -= delta
 	if ram_cooldown > 0: ram_cooldown -= delta
 	
+	var fun_node: Node = player.get("fun_manager") if is_instance_valid(player) else null
+	var grav_mult: float = float(fun_node.get_gravity_multiplier()) if (is_instance_valid(fun_node) and fun_node.has_method("get_gravity_multiplier")) else 1.0
 	if not is_on_floor():
-		velocity.y -= gravity * delta
+		velocity.y -= gravity * grav_mult * delta
+		if in_car:
+			airtime_accum += delta
+	else:
+		if in_car and airtime_accum >= 0.7 and is_instance_valid(fun_node) and fun_node.has_method("register_airtime"):
+			fun_node.register_airtime(airtime_accum)
+		airtime_accum = 0.0
 		
 	var player_close = false
 	if not is_destroyed and is_instance_valid(player) and player.visible and global_position.distance_to(player.global_position) < 15.0:
@@ -125,10 +134,19 @@ func _physics_process(delta):
 
 		var gas = Input.get_axis("ui_down", "ui_up") 
 		var steer = Input.get_axis("ui_right", "ui_left") 
+		var nitro_on: bool = is_instance_valid(fun_node) and fun_node.has_method("is_nitro_active") and bool(fun_node.is_nitro_active())
+		if is_instance_valid(fun_node) and fun_node.has_method("consume_hop_request") and bool(fun_node.consume_hop_request()):
+			velocity.y = 13.0
+			rotation.x = 0.0
+			rotation.z = 0.0
+			fun_node.trigger_shake(0.12, 0.12)
+		var eff_top: float = top_speed * 1.6 if nitro_on else top_speed
+		var eff_acc: float = acceleration * 2.2 if nitro_on else acceleration
 		
-		if gas > 0: 
+		if gas > 0 or nitro_on: 
+			var drive_in: float = 1.0 if nitro_on else gas
 			if current_forward_speed < -0.1: current_forward_speed = move_toward(current_forward_speed, 0.0, braking * 2.0 * delta)
-			else: current_forward_speed = move_toward(current_forward_speed, gas * top_speed, acceleration * delta)
+			else: current_forward_speed = move_toward(current_forward_speed, drive_in * eff_top, eff_acc * delta)
 		elif gas < 0: 
 			if current_forward_speed > 0.1: current_forward_speed = move_toward(current_forward_speed, 0.0, braking * 2.0 * delta)
 			else: current_forward_speed = move_toward(current_forward_speed, gas * (top_speed / 2.0), acceleration * delta)
@@ -209,6 +227,11 @@ func rpc_take_car_damage(amount):
 		if in_car:
 			_exit_car()
 		
+		if get_tree() and get_tree().current_scene:
+			var fun_w: Node = get_tree().current_scene.find_child("SandboxFunManager", true, false)
+			if is_instance_valid(fun_w) and fun_w.has_method("register_event"):
+				fun_w.register_event("wreck", 250, "🔥 CAR WRECK!")
+				fun_w.trigger_shake(0.32, 0.22)
 		var pop = create_tween().set_parallel(true)
 		pop.tween_property(self, "global_position:y", global_position.y + 8.0, 0.4).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		pop.tween_property(self, "rotation_degrees:x", rotation_degrees.x + randf_range(90, 180), 0.6)

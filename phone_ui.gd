@@ -53,6 +53,7 @@ func _ready():
 	
 	_setup_color_buttons()
 	_setup_dialer_buttons()
+	_add_fun_codes_hint()
 
 func _find_label_fallback(node: Node) -> Node:
 	if node == null: return null
@@ -138,11 +139,60 @@ func _setup_color_buttons():
 		btn.pressed.connect(_paint_car.bind(paint_color))
 		color_grid.add_child(btn)
 
+func _add_fun_codes_hint():
+	if not is_instance_valid(dialer_screen):
+		return
+	var hint := Label.new()
+	hint.name = "FunCodesHint"
+	hint.text = "FREE: 1111 Ramp | 2222 Barrels | 3333 MoonG\n4444 NoStars | 5555 Overdrive | 6666 3★ | 9999 Car"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 11)
+	hint.add_theme_color_override("font_color", Color(0.15, 0.15, 0.2))
+	dialer_screen.add_child(hint)
+
 func _on_call_pressed():
 	if not number_display: return
 	var code = number_display.text.strip_edges()
-	
-	if code in ["9999", "7771", "7772", "7773", "7774"]:
+	var local_player: Node = _get_local_player()
+	var fun: Node = local_player.get("fun_manager") if is_instance_valid(local_player) else null
+
+	if code == "1111":
+		if is_instance_valid(fun) and fun.has_method("spawn_stunt_ramp_ahead"):
+			fun.spawn_stunt_ramp_ahead()
+		number_display.text = "Ramp Delivered!"
+		toggle_phone()
+	elif code == "2222":
+		if is_instance_valid(fun) and fun.has_method("spawn_barrel_cluster_ahead"):
+			fun.spawn_barrel_cluster_ahead()
+		number_display.text = "Barrels Delivered!"
+		toggle_phone()
+	elif code == "3333":
+		if is_instance_valid(fun) and fun.has_method("toggle_moon_gravity"):
+			fun.toggle_moon_gravity()
+		number_display.text = "Gravity Toggled!"
+		toggle_phone()
+	elif code == "4444":
+		if is_instance_valid(local_player) and local_player.has_method("rpc_clear_stars"):
+			local_player.rpc("rpc_clear_stars")
+		if is_instance_valid(fun) and fun.has_method("show_popup"):
+			fun.show_popup("🕶️ WANTED CLEARED!", Color(0.4, 1.0, 0.6))
+		number_display.text = "Stars Cleared!"
+		toggle_phone()
+	elif code == "5555":
+		if is_instance_valid(fun) and fun.has_method("activate_overdrive"):
+			fun.activate_overdrive()
+		number_display.text = "Overdrive Active!"
+		toggle_phone()
+	elif code == "6666":
+		if is_instance_valid(local_player) and local_player.has_method("rpc_add_star"):
+			for _s in range(3):
+				local_player.rpc("rpc_add_star")
+		if is_instance_valid(fun) and fun.has_method("show_popup"):
+			fun.show_popup("🚨 3-STAR CHASE ACTIVATED!", Color(1.0, 0.25, 0.2))
+		number_display.text = "3-Star Chase!"
+		toggle_phone()
+	elif code in ["9999", "7771", "7772", "7773", "7774"]:
 		number_display.text = "Loading Ad..."
 		toggle_phone() 
 		

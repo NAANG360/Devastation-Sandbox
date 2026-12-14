@@ -84,6 +84,12 @@ func rpc_detonate():
 	t.chain().tween_callback(boom.queue_free)
 	t.parallel().tween_callback(flash.queue_free)
 
+	if get_tree() and get_tree().current_scene:
+		var fun: Node = get_tree().current_scene.find_child("SandboxFunManager", true, false)
+		if is_instance_valid(fun) and fun.has_method("register_event"):
+			fun.register_event("explosion", 150, "💣 C4 BLAST!")
+			fun.trigger_shake(0.35, 0.25)
+
 	# 3. INITIAL BLAST DAMAGE
 	if blast_zone:
 		var victims = blast_zone.get_overlapping_bodies()

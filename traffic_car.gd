@@ -36,6 +36,7 @@ var ai_steer_angle: float = 0.0
 var stuck_timer: float = 0.0
 var obstacle_check_timer: float = 0.0
 var cached_blocked: bool = false
+var airtime_accum: float = 0.0
 var last_pos_check: Vector3 = Vector3.ZERO
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
@@ -228,8 +229,16 @@ func _physics_process(delta: float):
 	if not is_instance_valid(player):
 		_find_local_player()
 
+	var fun_node: Node = player.get("fun_manager") if is_instance_valid(player) else null
+	var grav_mult: float = float(fun_node.get_gravity_multiplier()) if (is_instance_valid(fun_node) and fun_node.has_method("get_gravity_multiplier")) else 1.0
 	if not is_on_floor():
-		velocity.y -= gravity * delta
+		velocity.y -= gravity * grav_mult * delta
+		if is_player_driven:
+			airtime_accum += delta
+	else:
+		if is_player_driven and airtime_accum >= 0.7 and is_instance_valid(fun_node) and fun_node.has_method("register_airtime"):
+			fun_node.register_airtime(airtime_accum)
+		airtime_accum = 0.0
 	else:
 		velocity.y = minf(velocity.y, 0.0)
 
@@ -274,8 +283,12 @@ func _enter_car():
 			npc_driver_visual.queue_free()
 		_eject_npc_driver()
 		# Grand Theft Auto: instant wanted star + Hijack Struggle QTE!
-		if is_instance_valid(player) and player.has_method("rpc_add_star"):
-			player.rpc("rpc_add_star")
+		if is_instance_valid(player):
+			var fun_h: Node = player.get("fun_manager")
+			if is_instance_valid(fun_h) and fun_h.has_method("register_event"):
+				fun_h.register_event("hijack", 180, "🚗 HIJACK!")
+			if player.has_method("rpc_add_star"):
+				player.rpc("rpc_add_star")
 		if is_instance_valid(player):
 			var qte = player.get("qte_manager")
 			if is_instance_valid(qte) and qte.has_method("start_qte"):
@@ -344,14 +357,25 @@ func _exit_tree():
 func _process_player_driving(delta: float):
 	var gas := Input.get_axis("ui_down", "ui_up")
 	var steer := Input.get_axis("ui_right", "ui_left")
+	var fun_drv: Node = player.get("fun_manager") if is_instance_valid(player) else null
+	var nitro_on: bool = is_instance_valid(fun_drv) and fun_drv.has_method("is_nitro_active") and bool(fun_drv.is_nitro_active())
+	if is_instance_valid(fun_drv) and fun_drv.has_method("consume_hop_request") and bool(fun_drv.consume_hop_request()):
+		velocity.y = 12.5
+		rotation.x = 0.0
+		rotation.z = 0.0
+		fun_drv.trigger_shake(0.12, 0.12)
+
+	var eff_top: float = top_speed * 1.6 if nitro_on else top_speed
+	var eff_acc: float = acceleration * 2.2 if nitro_on else acceleration
 
 	var is_braking := false
-	if gas > 0.0:
+	if gas > 0.0 or nitro_on:
+		var drive_in: float = 1.0 if nitro_on else gas
 		if current_forward_speed < -0.1:
 			current_forward_speed = move_toward(current_forward_speed, 0.0, braking * 2.0 * delta)
 			is_braking = true
 		else:
-			current_forward_speed = move_toward(current_forward_speed, gas * top_speed, acceleration * delta)
+			current_forward_speed = move_toward(current_forward_speed, drive_in * eff_top, eff_acc * delta)
 	elif gas < 0.0:
 		if current_forward_speed > 0.1:
 			current_forward_speed = move_toward(current_forward_speed, 0.0, braking * 2.0 * delta)
@@ -500,8 +524,13 @@ func take_damage(amount: float):
 		has_npc_driver = false
 		if is_player_driven:
 			_exit_car()
+		if get_tree() and get_tree().current_scene:
+			var fun_w: Node = get_tree().current_scene.find_child("SandboxFunManager", true, false)
+			if is_instance_valid(fun_w) and fun_w.has_method("register_event"):
+				fun_w.register_event("wreck", 250, "🔥 CAR WRECK!")
+				fun_w.trigger_shake(0.3, 0.22)
 		var pop := create_tween().set_parallel(true)
-		pop.tween_property(self, "global_position:y", global_position.y + 4.0, 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		pop.tween_property(self, "global_position:y", global_position.y + 4.5, 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		pop.tween_property(self, "rotation_degrees:x", rotation_degrees.x + randf_range(60, 140), 0.5)
 		var burnt := StandardMaterial3D.new()
 		burnt.albedo_color = Color(0.12, 0.12, 0.12)

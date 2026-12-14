@@ -18,6 +18,7 @@ var sanity_bar: ProgressBar
 var sanity_canvas: CanvasLayer
 var minimap_update_timer: float = 0.0
 var qte_manager: QTEManager = null
+var fun_manager: SandboxFunManager = null
 var _stars_canvas: CanvasLayer = null
 
 const SPEED = 5.0
@@ -208,6 +209,9 @@ func _ready():
 		qte_manager = QTEManager.new()
 		qte_manager.name = "QTEManager"
 		add_child(qte_manager)
+		fun_manager = SandboxFunManager.new()
+		fun_manager.name = "SandboxFunManager"
+		add_child(fun_manager)
 			
 	if health_bar:
 		health_bar.max_value = max_health
@@ -614,8 +618,9 @@ func _physics_process(delta):
 		move_and_slide()
 		return
 
+	var grav_mult: float = fun_manager.get_gravity_multiplier() if is_instance_valid(fun_manager) else 1.0
 	if not is_on_floor() and not is_flying and not is_drowning and not is_ragdolling and not true_dragon_active:
-		velocity.y -= gravity * delta
+		velocity.y -= gravity * grav_mult * delta
 		if velocity.y < -50.0: velocity.y = -50.0 
 		last_y_velocity = velocity.y 
 	elif is_on_floor() and not is_ragdolling:
@@ -625,7 +630,8 @@ func _physics_process(delta):
 		last_y_velocity = 0.0 
 
 	if Input.is_action_just_pressed("ui_accept") and is_on_floor() and not is_drowning and not is_ragdolling:
-		velocity.y = JUMP_VELOCITY
+		var jump_mult: float = 1.75 if (is_instance_valid(fun_manager) and fun_manager.is_overdrive) else 1.0
+		velocity.y = JUMP_VELOCITY * jump_mult
 
 	if is_ragdolling:
 		if ragdoll_dmg_cooldown > 0.0: ragdoll_dmg_cooldown -= delta
@@ -655,6 +661,8 @@ func _physics_process(delta):
 	if cam: cam_basis = cam.global_transform.basis
 	
 	var current_speed = SPEED
+	if is_instance_valid(fun_manager) and fun_manager.is_overdrive:
+		current_speed = SPEED * 1.65
 	if is_instance_valid(abilities):
 		if abilities.is_true_dragon: current_speed = SPEED * 4.0
 		elif abilities.is_chakra_mode: current_speed = SPEED * 2.5
@@ -1011,17 +1019,24 @@ func rpc_perform_attack(w_name: String, origin: Vector3, dir: Vector3):
 	if w_name == "Fists":
 		var space_state = get_world_3d().direct_space_state
 		var punch_start = global_position + Vector3(0, 1.0, 0)
-		var query = PhysicsRayQueryParameters3D.create(punch_start, punch_start + (dir * 2.0))
+		var query = PhysicsRayQueryParameters3D.create(punch_start, punch_start + (dir * 3.2))
 		query.exclude = [self.get_rid()] 
 		query.collide_with_areas = true 
 		var result = space_state.intersect_ray(query)
 		if result:
-			var melee_dmg = 15.0
+			var od_active: bool = is_instance_valid(fun_manager) and fun_manager.is_overdrive
+			var melee_dmg: float = 80.0 if od_active else 30.0
 			if is_instance_valid(abilities) and abilities.is_chakra_mode: melee_dmg = 60.0
 			var c = result.collider
+			if c is CharacterBody3D and c != self:
+				var kb: float = 24.0 if od_active else 11.0
+				(c as CharacterBody3D).velocity += dir.normalized() * kb + Vector3(0.0, 8.0 if od_active else 4.0, 0.0)
 			if c.has_method("take_damage") or c.has_method("TakeDamage"): 
 				if c.has_method("take_damage"): c.take_damage(melee_dmg)
 				else: c.TakeDamage(melee_dmg)
+				if is_instance_valid(fun_manager):
+					fun_manager.flash_hitmarker(od_active)
+					fun_manager.trigger_shake(0.16 if od_active else 0.08, 0.1)
 				if not c is CharacterBody3D or c != self: rpc("rpc_add_crime_points", 1.5)
 			
 	elif w_name == "Pistol":
@@ -1085,6 +1100,11 @@ func _rpc_hitscan(origin: Vector3, aim_dir: Vector3, max_dist: float, damage: fl
 		if c.has_method("take_damage") or c.has_method("TakeDamage"): 
 			if c.has_method("take_damage"): c.take_damage(damage)
 			else: c.TakeDamage(damage)
+			if c is CharacterBody3D and c != self:
+				(c as CharacterBody3D).velocity += final_dir * 7.0 + Vector3(0.0, 3.0, 0.0)
+			if is_instance_valid(fun_manager):
+				fun_manager.flash_hitmarker(false)
+				fun_manager.trigger_shake(0.05, 0.07)
 			if not c is CharacterBody3D or c != self: rpc("rpc_add_crime_points", 1.5)
 			
 	var chest_pos = global_position + Vector3(0, 1.2, 0)

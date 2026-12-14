@@ -184,13 +184,28 @@ func die():
 	var col = get_node_or_null("CollisionShape3D")
 	if col: col.set_deferred("disabled", true)
 
-	var tween := create_tween()
+	# Arcade flyback launch!
+	var fly_dir: Vector3 = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).normalized()
+	var closest_p: Node3D = _find_closest_player()
+	if is_instance_valid(closest_p):
+		var away: Vector3 = global_position - closest_p.global_position
+		away.y = 0.0
+		if away.length() > 0.1:
+			fly_dir = away.normalized()
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(self, "global_position", global_position + fly_dir * 4.5 + Vector3(0.0, 1.6, 0.0), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(self, "rotation_degrees:x", 90.0, 0.3).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(self, "rotation_degrees:y", rotation_degrees.y + randf_range(-180.0, 180.0), 0.35)
+
+	if is_instance_valid(closest_p):
+		var fun = closest_p.get("fun_manager")
+		if is_instance_valid(fun) and fun.has_method("register_event"):
+			fun.register_event("kill", 100, "👊 KNOCKOUT!")
+			fun.flash_hitmarker(true)
 
 	if is_multiplayer_authority():
-		var closest_player: Node3D = _find_closest_player()
-		if closest_player:
-			closest_player.rpc("rpc_add_star")
+		if is_instance_valid(closest_p):
+			closest_p.rpc("rpc_add_star")
 
 	if is_inside_tree():
 		await get_tree().create_timer(4.0).timeout
