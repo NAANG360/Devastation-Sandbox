@@ -2,10 +2,10 @@ class_name TrafficManager
 extends Node3D
 
 @export var city_map: Node3D
-@export var max_traffic_cars: int = 8
+@export var max_traffic_cars: int = 5
 @export var min_spawn_dist: float = 28.0
-@export var max_spawn_dist: float = 110.0
-@export var despawn_dist: float = 135.0
+@export var max_spawn_dist: float = 95.0
+@export var despawn_dist: float = 115.0
 @export var convert_static_cars: bool = true
 
 const CAR_KEYWORDS: Array[String] = [
@@ -66,7 +66,8 @@ func _harvest_and_remove_static_cars():
 	if not root_container:
 		root_container = city_map
 
-	var groups: Dictionary = {}
+	var bodies: Array[Node3D] = []
+	var tires: Array[Node3D] = []
 	var stack: Array[Node] = [root_container]
 	var scanned: int = 0
 
@@ -78,12 +79,10 @@ func _harvest_and_remove_static_cars():
 			var child_name: String = str(child.name)
 			var lname: String = child_name.to_lower()
 			if child is Node3D and _is_static_car_node(lname):
-				var key: String = _extract_car_group_key(child_name)
-				if not groups.has(key):
-					groups[key] = []
-				var arr: Array = groups[key]
-				arr.append(child)
-				# Don't descend inside a matched car node
+				if "tire" in lname or "wheel" in lname:
+					tires.append(child as Node3D)
+				else:
+					bodies.append(child as Node3D)
 				continue
 			if child.get_child_count() > 0:
 				stack.append(child)
@@ -92,44 +91,59 @@ func _harvest_and_remove_static_cars():
 				await get_tree().process_frame
 				if not is_inside_tree(): return
 
+	# Spatially cluster each car body with ONLY its own nearby tires (prevents multi-car frankenstein merging!)
+	var used_tires: Dictionary = {}
 	var seen_model_types: Dictionary = {}
 	var removed_count: int = 0
 
-	for key_var in groups.keys():
-		var key: String = str(key_var)
-		var parts: Array = groups[key]
-		if parts.is_empty(): continue
+	for body in bodies:
+		if not is_instance_valid(body): continue
+		var parts: Array = [body]
+		var body_pos: Vector3 = _get_node_world_center(body)
 
-		var primary: Node3D = parts[0] as Node3D
-		for p_var in parts:
-			var p_node: Node3D = p_var as Node3D
-			if not is_instance_valid(p_node): continue
-			var ln: String = str(p_node.name).to_lower()
-			if not ("tire" in ln or "wheel" in ln):
-				primary = p_node
-				break
+		for t_idx in range(tires.size()):
+			if used_tires.has(t_idx): continue
+			var t_node: Node3D = tires[t_idx]
+			if not is_instance_valid(t_node): continue
+			var t_pos: Vector3 = _get_node_world_center(t_node)
+			if body_pos.distance_squared_to(t_pos) <= 22.0: # within ~4.7m of this car body
+				parts.append(t_node)
+				used_tires[t_idx] = true
 
-		if not is_instance_valid(primary): continue
-
-		var family_name: String = _extract_family_name(key)
-		if not seen_model_types.has(family_name) and templates.size() < 18:
-			var tmpl: CarTemplate = _build_template_from_parts(family_name, primary, parts)
+		var family_name: String = _extract_family_name(_extract_car_group_key(str(body.name)))
+		if not seen_model_types.has(family_name) and templates.size() < 14:
+			var tmpl: CarTemplate = _build_template_from_parts(family_name, body, parts)
 			if tmpl != null:
 				seen_model_types[family_name] = true
 				templates.append(tmpl)
 
-		# Remove the static car + its tires from the map!
 		for p_var in parts:
 			var p_node: Node = p_var as Node
 			if is_instance_valid(p_node):
 				p_node.queue_free()
 				removed_count += 1
 
-		if removed_count % 30 == 0:
+		if removed_count % 25 == 0:
 			await get_tree().process_frame
 			if not is_inside_tree(): return
 
-	print("TrafficManager: Converted & removed %d static car parts (%d unique vehicle types)." % [removed_count, templates.size()])
+	# Clean up any orphaned static tires left behind
+	for t_idx in range(tires.size()):
+		if not used_tires.has(t_idx) and is_instance_valid(tires[t_idx]):
+			tires[t_idx].queue_free()
+			removed_count += 1
+
+	print("TrafficManager: Spatially harvested %d static car parts (%d clean vehicle types)." % [removed_count, templates.size()])
+
+func _get_node_world_center(node: Node3D) -> Vector3:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		var m: MeshInstance3D = node as MeshInstance3D
+		return m.to_global(m.mesh.get_aabb().get_center())
+	for c in node.find_children("*", "MeshInstance3D", true, false):
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh != null:
+			var cm: MeshInstance3D = c as MeshInstance3D
+			return cm.to_global(cm.mesh.get_aabb().get_center())
+	return node.global_position
 
 func _is_static_car_node(lname: String) -> bool:
 	for ex in EXCLUDE_KEYWORDS:
@@ -165,10 +179,15 @@ func _build_template_from_parts(family_name: String, primary: Node3D, parts: Arr
 
 	var has_box: bool = false
 	var bounds: AABB = AABB()
+	var front_tire_sum: Vector3 = Vector3.ZERO
+	var front_tire_cnt: int = 0
+	var rear_tire_sum: Vector3 = Vector3.ZERO
+	var rear_tire_cnt: int = 0
 
 	for p_var in parts:
 		var p: Node3D = p_var as Node3D
 		if not is_instance_valid(p): continue
+		var p_lname: String = str(p.name).to_lower()
 		var meshes: Array[MeshInstance3D] = []
 		if p is MeshInstance3D and (p as MeshInstance3D).mesh != null:
 			meshes.append(p as MeshInstance3D)
@@ -176,33 +195,70 @@ func _build_template_from_parts(family_name: String, primary: Node3D, parts: Arr
 			if child_m is MeshInstance3D and (child_m as MeshInstance3D).mesh != null:
 				meshes.append(child_m as MeshInstance3D)
 
+		var p_has_box: bool = false
+		var p_box: AABB = AABB()
 		for m in meshes:
 			var m_local: Transform3D = inv_ref * m.global_transform
 			var aabb: AABB = m.mesh.get_aabb()
 			for c_idx in range(8):
 				var pt: Vector3 = m_local * aabb.get_endpoint(c_idx)
+				if not p_has_box:
+					p_box = AABB(pt, Vector3.ZERO)
+					p_has_box = true
+				else:
+					p_box = p_box.expand(pt)
 				if not has_box:
 					bounds = AABB(pt, Vector3.ZERO)
 					has_box = true
 				else:
 					bounds = bounds.expand(pt)
 
+		if p_has_box and ("tire" in p_lname or "wheel" in p_lname):
+			var tc_pos: Vector3 = p_box.get_center()
+			if " fl" in p_lname or " fr" in p_lname or "_fl" in p_lname or "_fr" in p_lname or "front" in p_lname:
+				front_tire_sum += tc_pos
+				front_tire_cnt += 1
+			elif " bl" in p_lname or " br" in p_lname or "_bl" in p_lname or "_br" in p_lname or "rear" in p_lname or "back" in p_lname:
+				rear_tire_sum += tc_pos
+				rear_tire_cnt += 1
+
 	if not has_box:
 		return null
-	if bounds.size.length() < 1.8 or bounds.size.y > 6.5 or bounds.size.x > 13.0 or bounds.size.z > 16.0:
+	# Reject malformed clusters, huge props, or tiny debris
+	var horiz_min: float = minf(bounds.size.x, bounds.size.z)
+	var horiz_max: float = maxf(bounds.size.x, bounds.size.z)
+	if horiz_min < 1.0 or horiz_min > 4.2 or horiz_max < 2.2 or horiz_max > 11.0 or bounds.size.y < 0.7 or bounds.size.y > 4.5:
 		return null
+
+	# Compute exact yaw to align the car's TRUE FRONT onto Godot's -Z forward axis!
+	var align_yaw: float = 0.0
+	var swap_xz: bool = false
+	if front_tire_cnt > 0 and rear_tire_cnt > 0:
+		var front_vec: Vector3 = (front_tire_sum / float(front_tire_cnt)) - (rear_tire_sum / float(rear_tire_cnt))
+		front_vec.y = 0.0
+		if front_vec.length() > 0.3:
+			# Snap to nearest 90-degree cardinal direction so wheels stay orthogonal
+			if absf(front_vec.x) > absf(front_vec.z):
+				swap_xz = true
+				align_yaw = (PI * 0.5) if front_vec.x > 0.0 else (-PI * 0.5)
+			else:
+				swap_xz = false
+				align_yaw = PI if front_vec.z > 0.0 else 0.0
+	else:
+		# Fallback for GLTF cars without FL/BL tire names: GLTF typically faces +Z (flip 180 deg to -Z)
+		if bounds.size.x > bounds.size.z * 1.15:
+			swap_xz = true
+			align_yaw = PI * 0.5
+		else:
+			swap_xz = false
+			align_yaw = PI
+
+	var align_basis: Basis = Basis(Vector3.UP, align_yaw)
+	var norm_bounds: AABB = AABB(Vector3(-bounds.size.z * 0.5, 0.0, -bounds.size.x * 0.5), Vector3(bounds.size.z, bounds.size.y, bounds.size.x)) if swap_xz else AABB(Vector3(-bounds.size.x * 0.5, 0.0, -bounds.size.z * 0.5), bounds.size)
 
 	var wrapper: Node3D = Node3D.new()
 	wrapper.name = "VehicleVisual"
 	var center_offset: Vector3 = Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z)
-
-	var rotate_90: bool = bounds.size.x > bounds.size.z * 1.15
-	var align_basis: Basis = Basis(Vector3.UP, PI * 0.5) if rotate_90 else Basis.IDENTITY
-	var norm_bounds: AABB = bounds
-	if rotate_90:
-		norm_bounds = AABB(Vector3(-bounds.size.z * 0.5, 0.0, -bounds.size.x * 0.5), Vector3(bounds.size.z, bounds.size.y, bounds.size.x))
-	else:
-		norm_bounds = AABB(Vector3(-bounds.size.x * 0.5, 0.0, -bounds.size.z * 0.5), bounds.size)
 
 	for p_var in parts:
 		var p: Node3D = p_var as Node3D
@@ -212,15 +268,20 @@ func _build_template_from_parts(family_name: String, primary: Node3D, parts: Arr
 		for col_obj in dup.find_children("*", "CollisionObject3D", true, false):
 			col_obj.queue_free()
 		if dup is GeometryInstance3D:
-			(dup as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var g0: GeometryInstance3D = dup as GeometryInstance3D
+			g0.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			g0.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			g0.visibility_range_end = 110.0
 		for gi in dup.find_children("*", "GeometryInstance3D", true, false):
 			if gi is GeometryInstance3D:
-				(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var g: GeometryInstance3D = gi as GeometryInstance3D
+				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				g.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+				g.visibility_range_end = 110.0
 
 		var rel: Transform3D = inv_ref * p.global_transform
 		rel.origin -= center_offset
-		if rotate_90:
-			rel = Transform3D(align_basis, Vector3.ZERO) * rel
+		rel = Transform3D(align_basis, Vector3.ZERO) * rel
 		dup.transform = rel
 		dup.visible = true
 		wrapper.add_child(dup)

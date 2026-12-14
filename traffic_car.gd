@@ -1,12 +1,12 @@
 class_name TrafficCar
 extends CharacterBody3D
 
-@export var cruise_speed: float = 13.0
-@export var top_speed: float = 28.0
-@export var acceleration: float = 7.0
-@export var braking: float = 18.0
-@export var steering_speed: float = 1.6
-@export var drift_grip: float = 2.8
+@export var cruise_speed: float = 13.5
+@export var top_speed: float = 48.0
+@export var acceleration: float = 20.0
+@export var braking: float = 26.0
+@export var steering_speed: float = 1.8
+@export var drift_grip: float = 3.2
 @export var model_faces_backwards: bool = false
 
 var traffic_manager: Node = null
@@ -34,6 +34,8 @@ var current_forward_speed: float = 0.0
 var current_steering: float = 0.0
 var ai_steer_angle: float = 0.0
 var stuck_timer: float = 0.0
+var obstacle_check_timer: float = 0.0
+var cached_blocked: bool = false
 var last_pos_check: Vector3 = Vector3.ZERO
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
@@ -83,8 +85,7 @@ func setup_vehicle(visual_root: Node3D, bounds: AABB, manager: Node, start_wp: i
 	_build_npc_driver(box.size)
 	# Build glowing headlights & reactive brake lights (zero shadow cost!)
 	_build_vehicle_lights(box.size)
-	# Build drift/exhaust smoke particles
-	_build_drift_particles(box.size)
+	# Drift particles are built lazily only when the player enters this car
 
 	# Attach automatic WheelRotator so all 4 tires spin and front wheels steer!
 	var rotator := WheelRotator.new()
@@ -287,6 +288,8 @@ func _enter_car():
 					func(): current_forward_speed = 0.0
 				)
 
+	if not is_instance_valid(drift_particles):
+		_build_drift_particles(car_bounds.size)
 	if is_instance_valid(player_cam): player_cam.current = false
 	if is_instance_valid(car_cam): car_cam.make_current()
 	if is_instance_valid(speed_label): speed_label.visible = true
@@ -424,9 +427,13 @@ func _process_ai_driving(delta: float):
 		to_target.y = 0.0
 		dist = to_target.length()
 
-	# Forward obstacle sensor so traffic cars stop behind players & other cars
-	var blocked := _is_obstacle_ahead()
-	var desired_speed := 0.0 if blocked else cruise_speed
+	# Throttled forward obstacle sensor (4Hz instead of 60Hz for mobile FPS)
+	obstacle_check_timer -= delta
+	if obstacle_check_timer <= 0.0:
+		obstacle_check_timer = 0.25
+		cached_blocked = _is_obstacle_ahead()
+	var blocked: bool = cached_blocked
+	var desired_speed: float = 0.0 if blocked else cruise_speed
 
 	# Slow down slightly for sharp turns
 	var forward_dir := global_transform.basis.z.normalized()
@@ -450,13 +457,21 @@ func _process_ai_driving(delta: float):
 	velocity.x = forward_dir.x * current_forward_speed
 	velocity.z = forward_dir.z * current_forward_speed
 
-	# Unstuck / despawn check if wedged on geometry
-	stuck_timer += delta
-	if stuck_timer >= 3.0:
+	# Unstuck check: NEVER despawn near the player! Only recycle if wedged far away.
+	if blocked:
 		stuck_timer = 0.0
-		if not blocked and global_position.distance_to(last_pos_check) < 0.8:
-			queue_free()
 		last_pos_check = global_position
+	else:
+		stuck_timer += delta
+		if stuck_timer >= 8.0:
+			stuck_timer = 0.0
+			if global_position.distance_to(last_pos_check) < 0.6:
+				var active_cam: Camera3D = get_viewport().get_camera_3d()
+				var cam_dist: float = global_position.distance_to(active_cam.global_position) if active_cam else 999.0
+				if cam_dist > 55.0:
+					queue_free()
+					return
+			last_pos_check = global_position
 
 func _is_obstacle_ahead() -> bool:
 	var space_state := get_world_3d().direct_space_state

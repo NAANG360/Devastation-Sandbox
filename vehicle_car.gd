@@ -1,7 +1,7 @@
 extends VehicleBody3D
 
-@export var max_engine_force: float = 500.0
-@export var max_brake_force: float = 30.0
+@export var max_engine_force: float = 1500.0
+@export var max_brake_force: float = 45.0
 @export var max_steering_angle: float = 0.5
 @export var reverse_throttle: bool = true 
 @export var reverse_steering: bool = false 

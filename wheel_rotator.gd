@@ -174,6 +174,8 @@ func _process(delta: float):
 
 	var displacement := car.global_position - prev_global_pos
 	prev_global_pos = car.global_position
+	if displacement.length_squared() < 0.000004:
+		return
 	var signed_dist := displacement.dot(forward)
 
 	# Determine current steering target from parent car properties

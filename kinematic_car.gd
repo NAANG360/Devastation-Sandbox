@@ -1,10 +1,10 @@
 extends CharacterBody3D
 
-@export var top_speed: float = 30.0
-@export var acceleration: float = 5.0 
-@export var braking: float = 15.0
-@export var steering_speed: float = 1.2
-@export var drift_grip: float = 2.0 
+@export var top_speed: float = 50.0
+@export var acceleration: float = 20.0
+@export var braking: float = 28.0
+@export var steering_speed: float = 1.65
+@export var drift_grip: float = 3.2 
 @export var model_faces_backwards: bool = false
 
 @onready var car_cam = get_node_or_null("Camera3D")

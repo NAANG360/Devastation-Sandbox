@@ -18,11 +18,14 @@ var timer_bar: ProgressBar
 var result_label: Label
 
 func _ready():
-	layer = 65
+	layer = 100
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
 
 func _build_ui():
 	panel = PanelContainer.new()
+	panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.visible = false
 	panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	panel.offset_left = -170
@@ -50,7 +53,9 @@ func _build_ui():
 	vbox.add_child(title_label)
 
 	action_btn = Button.new()
-	action_btn.custom_minimum_size = Vector2(280, 56)
+	action_btn.process_mode = Node.PROCESS_MODE_ALWAYS
+	action_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	action_btn.custom_minimum_size = Vector2(300, 68)
 	action_btn.focus_mode = Control.FOCUS_NONE
 	action_btn.add_theme_font_size_override("font_size", 22)
 	var btn_style := StyleBoxFlat.new()
@@ -63,7 +68,7 @@ func _build_ui():
 	var pressed_style := btn_style.duplicate() as StyleBoxFlat
 	pressed_style.bg_color = Color(0.75, 0.35, 1.0, 1.0)
 	action_btn.add_theme_stylebox_override("pressed", pressed_style)
-	action_btn.pressed.connect(_on_qte_tap)
+	action_btn.button_down.connect(_on_qte_tap)
 	vbox.add_child(action_btn)
 
 	timer_bar = ProgressBar.new()
