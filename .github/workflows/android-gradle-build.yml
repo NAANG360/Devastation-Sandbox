@@ -115,17 +115,17 @@ jobs:
           mkdir -p artifacts
           "$GODOT_BIN" --headless --path "$GITHUB_WORKSPACE" \
             --export-debug "Devastation Sandbox" \
-            "artifacts/DevastationSandbox-v0.69.50-debug.apk"
-          test -s artifacts/DevastationSandbox-v0.69.50-debug.apk
-          file artifacts/DevastationSandbox-v0.69.50-debug.apk
-          unzip -t artifacts/DevastationSandbox-v0.69.50-debug.apk
+            "artifacts/DevastationSandbox-v0.70.0-debug.apk"
+          test -s artifacts/DevastationSandbox-v0.70.0-debug.apk
+          file artifacts/DevastationSandbox-v0.70.0-debug.apk
+          unzip -t artifacts/DevastationSandbox-v0.70.0-debug.apk
 
       - name: Upload APK artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: DevastationSandbox-v0.69.50-android-debug
-          path: artifacts/DevastationSandbox-v0.69.50-debug.apk
+          name: DevastationSandbox-v0.70.0-android-debug
+          path: artifacts/DevastationSandbox-v0.70.0-debug.apk
           if-no-files-found: error
           retention-days: 14
 
