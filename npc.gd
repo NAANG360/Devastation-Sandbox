@@ -20,6 +20,8 @@ var anim: AnimationPlayer
 
 var idle_anim_name: String = "Animation"
 var walk_anim_name: String = "walk"
+var chat_label: Label3D = null
+const PANIC_LINES := ["AEYO CHILL!!", "BHAI KYA KAR RAHA HAI!", "MUMMY!! 🏃", "CALL 100!!", "NOT AGAIN!!", "MY BACK!! 😭", "WHOA BRO!!"]
 
 func _ready():
 	anim = find_child("AnimationPlayer", true, false)
@@ -162,6 +164,7 @@ func take_damage(amount: float):
 
 	state = "FLEE"
 	state_timer = 4.0
+	_say_quip(PANIC_LINES[randi() % PANIC_LINES.size()])
 
 	var closest_player: Node3D = _find_closest_player()
 	if closest_player:
@@ -210,6 +213,20 @@ func die():
 	if is_inside_tree():
 		await get_tree().create_timer(4.0).timeout
 	queue_free()
+
+func _say_quip(msg: String):
+	if not is_instance_valid(chat_label):
+		chat_label = Label3D.new()
+		chat_label.position = Vector3(0.0, 2.35, 0.0)
+		chat_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		chat_label.font_size = 34
+		chat_label.outline_size = 8
+		chat_label.modulate = Color(1.0, 0.92, 0.35)
+		chat_label.outline_modulate = Color.BLACK
+		chat_label.pixel_size = 0.008
+		add_child(chat_label)
+	chat_label.text = msg
+	chat_label.visible = true
 
 @rpc("any_peer", "call_local")
 func rpc_force_teleport(dest: Vector3):

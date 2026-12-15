@@ -112,3 +112,8 @@ func _ensure_traffic_manager():
 	tm.name = "TrafficManager"
 	tm.city_map = city_map
 	get_tree().current_scene.add_child(tm)
+	if not get_tree().current_scene.find_child("LivingCityManager", true, false):
+		var lcm := LivingCityManager.new()
+		lcm.name = "LivingCityManager"
+		lcm.city_map = city_map
+		get_tree().current_scene.add_child(lcm)

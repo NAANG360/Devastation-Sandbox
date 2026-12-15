@@ -144,7 +144,7 @@ func _add_fun_codes_hint():
 		return
 	var hint := Label.new()
 	hint.name = "FunCodesHint"
-	hint.text = "FREE: 1111 Ramp | 2222 Barrels | 3333 MoonG | 4444 Clear★\n5555 Overdrive | 6666 3★ | 7777 Rain | 8888 Crate | 0000 Fun | 9999 Car"
+	hint.text = "FREE: 1111 Ramp | 2222 Barrels | 3333 MoonG | 4444 Clear★ | 1234 Sky\n5555 Overdrive | 6666 3★ | 7777 Rain | 8888 Crate | 2468 Bowl | 3690 Neon | 0000 Fun"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 11)
@@ -201,6 +201,26 @@ func _on_call_pressed():
 		if is_instance_valid(fun) and fun.has_method("spawn_chaos_crate_ahead"):
 			fun.spawn_chaos_crate_ahead()
 		number_display.text = "Crate Dropped!"
+		toggle_phone()
+	elif code == "1234":
+		var sun: Node = get_tree().current_scene.find_child("DirectionalLight3D", true, false) if get_tree().current_scene else null
+		if is_instance_valid(sun) and sun.has_method("cycle_time_preset"):
+			var mode_name: String = str(sun.cycle_time_preset())
+			if is_instance_valid(fun) and fun.has_method("show_popup"):
+				fun.show_popup(mode_name, Color(1.0, 0.88, 0.35))
+		number_display.text = "Sky Switched!"
+		toggle_phone()
+	elif code == "2468":
+		var lcm: Node = get_tree().current_scene.find_child("LivingCityManager", true, false) if get_tree().current_scene else null
+		if is_instance_valid(lcm) and lcm.has_method("spawn_bowling_and_ball_ahead"):
+			lcm.spawn_bowling_and_ball_ahead()
+		number_display.text = "Toys Dropped!"
+		toggle_phone()
+	elif code == "3690":
+		var lcm2: Node = get_tree().current_scene.find_child("LivingCityManager", true, false) if get_tree().current_scene else null
+		if is_instance_valid(lcm2) and lcm2.has_method("toggle_car_neon"):
+			lcm2.toggle_car_neon()
+		number_display.text = "Car Neon!"
 		toggle_phone()
 	elif code == "0000":
 		if is_instance_valid(fun) and fun.has_method("toggle_playground_mode"):
