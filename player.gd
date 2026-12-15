@@ -19,6 +19,8 @@ var sanity_canvas: CanvasLayer
 var minimap_update_timer: float = 0.0
 var qte_manager: QTEManager = null
 var fun_manager: SandboxFunManager = null
+var circular_wheel: CircularWeaponWheel = null
+var city_map_ui: InteractiveCityMap = null
 var _stars_canvas: CanvasLayer = null
 
 const SPEED = 5.0
@@ -212,6 +214,12 @@ func _ready():
 		fun_manager = SandboxFunManager.new()
 		fun_manager.name = "SandboxFunManager"
 		add_child(fun_manager)
+		circular_wheel = CircularWeaponWheel.new()
+		circular_wheel.name = "CircularWeaponWheel"
+		add_child(circular_wheel)
+		city_map_ui = InteractiveCityMap.new()
+		city_map_ui.name = "InteractiveCityMap"
+		add_child(city_map_ui)
 			
 	if health_bar:
 		health_bar.max_value = max_health
@@ -972,6 +980,11 @@ func rpc_catch_fire():
 		fire_visual.position = Vector3(0, 1.0, 0)
 
 func toggle_weapon_wheel():
+	if is_instance_valid(circular_wheel):
+		circular_wheel.toggle_wheel()
+		if crosshair:
+			crosshair.visible = (not circular_wheel.is_open) and (current_weapon != "Fists" and current_weapon != "Bat")
+		return
 	if not weapon_wheel: return
 	if weapon_wheel.visible:
 		weapon_wheel.visible = false
@@ -1010,11 +1023,19 @@ func _btn_attack():
 
 	rpc("rpc_perform_attack", current_weapon, origin, shoot_dir)
 	
-	if current_weapon == "Fists": await get_tree().create_timer(0.3).timeout
-	elif current_weapon == "Pistol": await get_tree().create_timer(0.4).timeout
-	elif current_weapon == "Shotgun": await get_tree().create_timer(1.0).timeout
-	elif current_weapon == "Rifle": await get_tree().create_timer(0.4).timeout
-	elif current_weapon == "C4": await get_tree().create_timer(0.5).timeout
+	if current_weapon == "Fists": await get_tree().create_timer(0.28).timeout
+	elif current_weapon == "Bat": await get_tree().create_timer(0.42).timeout
+	elif current_weapon == "Pistol": await get_tree().create_timer(0.32).timeout
+	elif current_weapon == "SMG": await get_tree().create_timer(0.25).timeout
+	elif current_weapon == "Shotgun": await get_tree().create_timer(0.85).timeout
+	elif current_weapon == "Rifle": await get_tree().create_timer(0.35).timeout
+	elif current_weapon == "Sniper": await get_tree().create_timer(0.95).timeout
+	elif current_weapon == "Minigun": await get_tree().create_timer(0.22).timeout
+	elif current_weapon == "RPG": await get_tree().create_timer(1.15).timeout
+	elif current_weapon == "Plasma": await get_tree().create_timer(0.28).timeout
+	elif current_weapon == "Impulse": await get_tree().create_timer(0.55).timeout
+	elif current_weapon == "Flamethrower": await get_tree().create_timer(0.18).timeout
+	elif current_weapon == "C4": await get_tree().create_timer(0.45).timeout
 	can_attack = true
 
 @rpc("any_peer", "call_local")
@@ -1077,6 +1098,95 @@ func rpc_perform_attack(w_name: String, origin: Vector3, dir: Vector3):
 				shake.tween_property(cam, "rotation_degrees:x", cam.rotation_degrees.x, 0.05)
 			await get_tree().create_timer(0.1).timeout 
 			
+	elif w_name == "Bat":
+		var space_b = get_world_3d().direct_space_state
+		var b_start = global_position + Vector3(0, 1.0, 0)
+		var bq = PhysicsRayQueryParameters3D.create(b_start, b_start + (dir * 4.2))
+		bq.exclude = [self.get_rid()]
+		var bres = space_b.intersect_ray(bq)
+		if bres:
+			var bc = bres.collider
+			if bc is CharacterBody3D and bc != self:
+				(bc as CharacterBody3D).velocity += dir.normalized() * 32.0 + Vector3(0.0, 14.0, 0.0)
+			elif bc is RigidBody3D:
+				(bc as RigidBody3D).apply_central_impulse((dir.normalized() * 30.0 + Vector3(0, 12, 0)) * maxf((bc as RigidBody3D).mass, 1.0))
+			if bc.has_method("take_damage"): bc.take_damage(55.0)
+			if is_instance_valid(fun_manager):
+				fun_manager.flash_hitmarker(true)
+				fun_manager.trigger_shake(0.18, 0.12)
+
+	elif w_name == "SMG":
+		for _s in range(4):
+			if gun_sound: gun_sound.play()
+			_rpc_hitscan(origin, dir, 90.0, 14.0, 0.035)
+			await get_tree().create_timer(0.055).timeout
+
+	elif w_name == "Sniper":
+		if gun_sound: gun_sound.play()
+		_rpc_hitscan(origin, dir, 220.0, 160.0, 0.0)
+		if is_instance_valid(fun_manager): fun_manager.trigger_shake(0.2, 0.14)
+
+	elif w_name == "Minigun":
+		for _m in range(5):
+			if gun_sound: gun_sound.play()
+			_rpc_hitscan(origin, dir, 110.0, 12.0, 0.045)
+			await get_tree().create_timer(0.04).timeout
+
+	elif w_name == "Plasma":
+		if gun_sound: gun_sound.play()
+		_rpc_hitscan(origin, dir, 140.0, 65.0, 0.005)
+		if is_instance_valid(fun_manager): fun_manager.trigger_shake(0.08, 0.08)
+
+	elif w_name == "Impulse":
+		if gun_sound: gun_sound.play()
+		var space_i = get_world_3d().direct_space_state
+		var iq = PhysicsRayQueryParameters3D.create(origin, origin + dir * 45.0)
+		iq.exclude = [self.get_rid()]
+		var ires = space_i.intersect_ray(iq)
+		if ires:
+			var ic = ires.collider
+			if ic is CharacterBody3D and ic != self:
+				(ic as CharacterBody3D).velocity += dir.normalized() * 44.0 + Vector3(0.0, 18.0, 0.0)
+			elif ic is RigidBody3D:
+				(ic as RigidBody3D).apply_central_impulse((dir.normalized() * 42.0 + Vector3(0, 16, 0)) * maxf((ic as RigidBody3D).mass, 1.0))
+			if ic.has_method("take_damage"): ic.take_damage(25.0)
+			if is_instance_valid(fun_manager):
+				fun_manager.flash_hitmarker(true)
+				fun_manager.trigger_shake(0.22, 0.15)
+				fun_manager.register_event("stunt", 80, "🌀 YEETED!")
+
+	elif w_name == "Flamethrower":
+		var f_pos: Vector3 = origin + dir * 2.2
+		var fb := MeshInstance3D.new()
+		var fsm := SphereMesh.new()
+		fsm.radius = 0.55
+		fsm.height = 1.1
+		fsm.radial_segments = 8
+		fsm.rings = 4
+		var fmat := StandardMaterial3D.new()
+		fmat.albedo_color = Color(1.0, 0.42, 0.05, 0.85)
+		fmat.emission_enabled = true
+		fmat.emission = Color(1.0, 0.28, 0.02)
+		fmat.emission_energy_multiplier = 5.0
+		fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fsm.material = fmat
+		fb.mesh = fsm
+		fb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		get_parent().add_child(fb)
+		fb.global_position = f_pos
+		var ftw := fb.create_tween().set_parallel(true)
+		ftw.tween_property(fb, "global_position", origin + dir * 13.0, 0.28)
+		ftw.tween_property(fb, "scale", Vector3(2.8, 2.8, 2.8), 0.28)
+		ftw.tween_property(fmat, "albedo_color:a", 0.0, 0.3)
+		ftw.chain().tween_callback(fb.queue_free)
+		_rpc_hitscan(origin, dir, 14.0, 35.0, 0.08)
+
+	elif w_name == "RPG":
+		if gun_sound: gun_sound.play()
+		if is_instance_valid(fun_manager): fun_manager.trigger_shake(0.24, 0.18)
+		_fire_rpg_rocket(origin + dir * 1.8, dir)
+
 	elif w_name == "C4":
 		if c4_scene:
 			var c4 = c4_scene.instantiate()
@@ -1128,6 +1238,90 @@ func _rpc_hitscan(origin: Vector3, aim_dir: Vector3, max_dist: float, damage: fl
 	var tween = create_tween()
 	tween.tween_property(mat, "albedo_color:a", 0.0, 0.08)
 	tween.tween_callback(tracer.queue_free)
+
+func _fire_rpg_rocket(start_pos: Vector3, dir: Vector3):
+	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(start_pos, start_pos + dir * 140.0)
+	q.exclude = [self.get_rid()]
+	var hit: Dictionary = space_state.intersect_ray(q)
+	var end_pos: Vector3 = (hit["position"] as Vector3) if (hit and hit.has("position")) else (start_pos + dir * 95.0)
+	var travel_time: float = clampf(start_pos.distance_to(end_pos) / 55.0, 0.06, 1.8)
+
+	var rocket := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.08
+	cyl.bottom_radius = 0.14
+	cyl.height = 0.75
+	cyl.radial_segments = 8
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(1.0, 0.35, 0.08)
+	rmat.emission_enabled = true
+	rmat.emission = Color(1.0, 0.4, 0.05)
+	rmat.emission_energy_multiplier = 4.5
+	cyl.material = rmat
+	rocket.mesh = cyl
+	rocket.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_parent().add_child(rocket)
+	rocket.global_position = start_pos
+	var up_v: Vector3 = Vector3.FORWARD if absf(dir.dot(Vector3.UP)) > 0.98 else Vector3.UP
+	rocket.look_at(end_pos, up_v)
+	rocket.rotate_x(PI * 0.5)
+
+	var tw := rocket.create_tween()
+	tw.tween_property(rocket, "global_position", end_pos, travel_time)
+	tw.tween_callback(func():
+		rocket.queue_free()
+		_detonate_rpg_at(end_pos)
+	)
+
+func _detonate_rpg_at(boom_pos: Vector3):
+	if is_instance_valid(get_parent()):
+		var boom := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 1.0
+		sm.height = 2.0
+		sm.radial_segments = 10
+		sm.rings = 6
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(1.0, 0.4, 0.05, 0.92)
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.25, 0.02)
+		mat.emission_energy_multiplier = 7.0
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.material = mat
+		boom.mesh = sm
+		boom.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		get_parent().add_child(boom)
+		boom.global_position = boom_pos
+		var tw := boom.create_tween().set_parallel(true)
+		tw.tween_property(boom, "scale", Vector3(9.5, 9.5, 9.5), 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		tw.tween_property(mat, "albedo_color:a", 0.0, 0.3)
+		tw.chain().tween_callback(boom.queue_free)
+
+	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	if space_state:
+		var sq := PhysicsShapeQueryParameters3D.new()
+		var sp := SphereShape3D.new()
+		sp.radius = 12.0
+		sq.shape = sp
+		sq.transform = Transform3D(Basis.IDENTITY, boom_pos)
+		var hits: Array[Dictionary] = space_state.intersect_shape(sq, 24)
+		for h in hits:
+			var c = h.get("collider")
+			if not is_instance_valid(c) or c == self: continue
+			if c is Node3D:
+				var away: Vector3 = (c as Node3D).global_position - boom_pos
+				away.y = 0.0
+				away = away.normalized() if away.length() > 0.05 else Vector3(1, 0, 0)
+				var imp: Vector3 = away * 24.0 + Vector3(0.0, 14.0, 0.0)
+				if c is CharacterBody3D: (c as CharacterBody3D).velocity += imp
+				elif c is RigidBody3D: (c as RigidBody3D).apply_central_impulse(imp * maxf((c as RigidBody3D).mass, 1.0))
+			if c.has_method("take_damage"): c.take_damage(260.0)
+
+	if is_instance_valid(fun_manager):
+		fun_manager.register_event("explosion", 220, "🚀 RPG BLAST!")
+		fun_manager.trigger_shake(0.4, 0.26)
 
 func _btn_detonate():
 	for c4 in active_c4s:
