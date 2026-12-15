@@ -24,8 +24,33 @@ var hop_cooldown: float = 0.0
 # On-foot Dash
 var dash_cooldown: float = 0.0
 
-# Moon Gravity Toggle
+# Moon Gravity & Playground Mode Toggles
 var moon_gravity: bool = false
+var playground_mode: bool = false
+
+# Everyday Power-Up Timers (from Golden Chaos Crates)
+var super_jump_timer: float = 0.0
+var invincible_timer: float = 0.0
+var fall_safe_timer: float = 0.0
+
+# Grappling Hook (Just Cause style!)
+var is_grappling: bool = false
+var grapple_target: Vector3 = Vector3.ZERO
+var grapple_timer: float = 0.0
+var grapple_cooldown: float = 0.0
+var grapple_beam: MeshInstance3D = null
+
+# Air Ground-Slam
+var is_slamming: bool = false
+var slam_cooldown: float = 0.0
+
+# Active World Collectibles (1 ring + 1 crate max for mobile FPS)
+var active_ring: Node3D = null
+var active_crate: Node3D = null
+var crate_respawn_timer: float = 18.0
+var ring_respawn_timer: float = 5.0
+var grapple_btn: Button = null
+var powerup_label: Label = null
 
 # Dynamic Mini-Challenges
 var challenge_type: String = ""
@@ -227,7 +252,31 @@ func _build_ui():
 	overdrive_btn.button_down.connect(activate_overdrive)
 	add_child(overdrive_btn)
 
-	# --- ON-FOOT DASH BUTTON (Bottom-right) ---
+	# --- POWER-UP STATUS PILL (Below Overdrive btn) ---
+	powerup_label = Label.new()
+	powerup_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	powerup_label.offset_left = 16
+	powerup_label.offset_top = 178
+	powerup_label.offset_right = 270
+	powerup_label.offset_bottom = 208
+	powerup_label.add_theme_font_size_override("font_size", 14)
+	powerup_label.add_theme_color_override("font_color", Color(0.35, 1.0, 0.7))
+	powerup_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	powerup_label.add_theme_constant_override("outline_size", 4)
+	powerup_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(powerup_label)
+
+	# --- ON-FOOT GRAPPLE HOOK BUTTON (Above Dash) ---
+	grapple_btn = _make_action_button("🪝 GRAPPLE", Color(0.08, 0.72, 0.78))
+	grapple_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	grapple_btn.offset_left = -142
+	grapple_btn.offset_right = -18
+	grapple_btn.offset_top = -376
+	grapple_btn.offset_bottom = -320
+	grapple_btn.button_down.connect(_on_grapple_pressed)
+	add_child(grapple_btn)
+
+	# --- ON-FOOT DASH / AIR SLAM BUTTON (Bottom-right) ---
 	dash_btn = _make_action_button("💨 DASH", Color(0.12, 0.55, 0.92))
 	dash_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	dash_btn.offset_left = -132
@@ -304,21 +353,72 @@ func _process(delta: float):
 		overdrive_bar.value = overdrive_charge
 		overdrive_btn.visible = (overdrive_charge >= 100.0)
 
+	# Power-up & safety timers
+	if super_jump_timer > 0.0:
+		super_jump_timer = maxf(super_jump_timer - delta, 0.0)
+	if invincible_timer > 0.0:
+		invincible_timer = maxf(invincible_timer - delta, 0.0)
+	if fall_safe_timer > 0.0:
+		fall_safe_timer = maxf(fall_safe_timer - delta, 0.0)
+	if grapple_cooldown > 0.0:
+		grapple_cooldown = maxf(grapple_cooldown - delta, 0.0)
+	if slam_cooldown > 0.0:
+		slam_cooldown = maxf(slam_cooldown - delta, 0.0)
+	_update_powerup_label()
+
 	# Toggle driving vs on-foot action buttons
 	var cur_car = player.get("current_car")
 	var driving: bool = is_instance_valid(cur_car)
-	dash_btn.visible = not driving and player.visible
+	var on_foot_vis: bool = (not driving) and player.visible
+	dash_btn.visible = on_foot_vis
+	grapple_btn.visible = on_foot_vis
 	nitro_btn.visible = driving
 	hop_btn.visible = driving
 	if not driving:
 		is_nitro_held = false
+	else:
+		if is_grappling:
+			_stop_grapple(false)
+		is_slamming = false
 
-	# Cooldowns & Nitro fuel
-	if dash_cooldown > 0.0:
+	# Process active Grapple zip & Air Ground-Slam
+	if on_foot_vis:
+		_process_grapple(delta)
+		_process_ground_slam(delta)
+
+	# Cooldowns & dynamic Dash / Slam label
+	var can_slam: bool = on_foot_vis and (not player.is_on_floor()) and (not is_grappling) and slam_cooldown <= 0.0
+	if dash_cooldown > 0.0 and not can_slam:
 		dash_cooldown -= delta
 		dash_btn.text = "💨 %.1fs" % maxf(dash_cooldown, 0.0)
 	else:
-		dash_btn.text = "💨 DASH"
+		if dash_cooldown > 0.0:
+			dash_cooldown = maxf(dash_cooldown - delta, 0.0)
+		dash_btn.text = "☄️ SLAM!" if can_slam else "💨 DASH"
+
+	if is_grappling:
+		grapple_btn.text = "🚀 RELEASE"
+	elif grapple_cooldown > 0.0:
+		grapple_btn.text = "🪝 %.1fs" % grapple_cooldown
+	else:
+		grapple_btn.text = "🪝 GRAPPLE"
+
+	# Spin & manage Stunt Ring + Chaos Crate
+	if is_instance_valid(active_ring):
+		active_ring.rotate_y(delta * 1.4)
+	else:
+		ring_respawn_timer -= delta
+		if ring_respawn_timer <= 0.0:
+			ring_respawn_timer = 6.0
+			_spawn_stunt_ring()
+
+	if is_instance_valid(active_crate):
+		active_crate.rotate_y(delta * 1.8)
+	else:
+		crate_respawn_timer -= delta
+		if crate_respawn_timer <= 0.0:
+			crate_respawn_timer = 32.0
+			_spawn_chaos_crate_nearby()
 
 	if hop_cooldown > 0.0:
 		hop_cooldown -= delta
@@ -461,9 +561,15 @@ func _on_hop_pressed():
 	hop_requested = true
 
 func _on_dash_pressed():
-	if dash_cooldown > 0.0 or not is_instance_valid(player):
+	if not is_instance_valid(player):
 		return
 	if is_instance_valid(player.get("current_car")):
+		return
+	# If airborne, morph Dash into a superhero Air Ground-Slam!
+	if not player.is_on_floor() and not is_grappling and slam_cooldown <= 0.0:
+		_start_ground_slam()
+		return
+	if dash_cooldown > 0.0:
 		return
 	dash_cooldown = 1.6
 	var cam_node: Camera3D = get_viewport().get_camera_3d()
@@ -718,3 +824,419 @@ func _prune_invalid(arr: Array[Node3D]):
 	for i in range(arr.size() - 1, -1, -1):
 		if not is_instance_valid(arr[i]):
 			arr.remove_at(i)
+
+# ==============================================================================
+# WAVE 2: GRAPPLING HOOK, GROUND-SLAM, STUNT RINGS, CHAOS CRATES & POWER-UPS
+# ==============================================================================
+func grant_fall_safety(duration: float = 3.0):
+	fall_safe_timer = maxf(fall_safe_timer, duration)
+
+func is_fall_safe() -> bool:
+	return fall_safe_timer > 0.0 or is_slamming or is_grappling or playground_mode or invincible_timer > 0.0 or is_overdrive
+
+func is_invincible_rammer() -> bool:
+	return invincible_timer > 0.0
+
+func get_speed_multiplier() -> float:
+	var mult: float = 1.0
+	if is_overdrive:
+		mult = maxf(mult, 1.65)
+	if playground_mode:
+		mult = maxf(mult, 1.85)
+	return mult
+
+func get_jump_multiplier() -> float:
+	var mult: float = 1.0
+	if is_overdrive:
+		mult = maxf(mult, 1.75)
+	if super_jump_timer > 0.0:
+		mult = maxf(mult, 2.15)
+	if playground_mode:
+		mult = maxf(mult, 2.0)
+	return mult
+
+func toggle_playground_mode() -> bool:
+	playground_mode = not playground_mode
+	show_popup("🎮 PLAYGROUND MODE ON!" if playground_mode else "🎮 PLAYGROUND MODE OFF", Color(0.35, 1.0, 0.75))
+	return playground_mode
+
+func _update_powerup_label():
+	if not is_instance_valid(powerup_label):
+		return
+	var tags: PackedStringArray = PackedStringArray()
+	if invincible_timer > 0.0:
+		tags.append("🛡️ INVINCIBLE %ds" % int(ceilf(invincible_timer)))
+	if super_jump_timer > 0.0:
+		tags.append("🦘 SUPER JUMP %ds" % int(ceilf(super_jump_timer)))
+	if playground_mode:
+		tags.append("🎮 PLAYGROUND")
+	if moon_gravity:
+		tags.append("🌙 MOON G")
+	powerup_label.text = "  ".join(tags)
+
+# --- GRAPPLING HOOK ---
+func _on_grapple_pressed():
+	if not is_instance_valid(player):
+		return
+	if is_grappling:
+		_stop_grapple(true)
+		return
+	if grapple_cooldown > 0.0:
+		return
+	var cam_node: Camera3D = get_viewport().get_camera_3d()
+	if not is_instance_valid(cam_node):
+		return
+	var vp_center: Vector2 = get_viewport().get_visible_rect().size * 0.5
+	var ray_origin: Vector3 = cam_node.project_ray_origin(vp_center)
+	var ray_dir: Vector3 = cam_node.project_ray_normal(vp_center)
+	var space_state: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	if not space_state:
+		return
+	var q := PhysicsRayQueryParameters3D.create(ray_origin, ray_origin + ray_dir * 70.0)
+	q.exclude = [player.get_rid()]
+	var hit: Dictionary = space_state.intersect_ray(q)
+	if not hit or not hit.has("position"):
+		show_popup("🪝 AIM AT A BUILDING OR CAR!", Color(0.7, 0.9, 1.0))
+		return
+
+	grapple_target = hit["position"] as Vector3
+	is_grappling = true
+	grapple_timer = 2.4
+	grapple_cooldown = 1.2
+	grant_fall_safety(4.0)
+	_ensure_grapple_beam()
+	trigger_shake(0.08, 0.1)
+
+func _ensure_grapple_beam():
+	if is_instance_valid(grapple_beam):
+		grapple_beam.visible = true
+		return
+	if not get_tree().current_scene:
+		return
+	grapple_beam = MeshInstance3D.new()
+	grapple_beam.name = "GrappleBeam"
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.045
+	cyl.bottom_radius = 0.045
+	cyl.height = 1.0
+	cyl.radial_segments = 6
+	cyl.rings = 1
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.15, 0.95, 1.0)
+	bmat.emission_enabled = true
+	bmat.emission = Color(0.15, 0.95, 1.0)
+	bmat.emission_energy_multiplier = 4.5
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cyl.material = bmat
+	grapple_beam.mesh = cyl
+	grapple_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_tree().current_scene.add_child(grapple_beam)
+
+func _process_grapple(delta: float):
+	if not is_grappling:
+		if is_instance_valid(grapple_beam):
+			grapple_beam.visible = false
+		return
+	grapple_timer -= delta
+	var start_pos: Vector3 = player.global_position + Vector3(0.0, 1.2, 0.0)
+	var to_anchor: Vector3 = grapple_target - start_pos
+	var dist: float = to_anchor.length()
+	if dist < 3.2 or grapple_timer <= 0.0:
+		_stop_grapple(true)
+		return
+
+	var pull_dir: Vector3 = to_anchor / dist
+	player.velocity = pull_dir * 36.0 + Vector3(0.0, 3.0, 0.0)
+
+	if is_instance_valid(grapple_beam):
+		grapple_beam.visible = true
+		grapple_beam.global_position = start_pos.lerp(grapple_target, 0.5)
+		grapple_beam.scale = Vector3(1.0, maxf(dist, 0.1), 1.0)
+		var up_v: Vector3 = Vector3.FORWARD if absf(pull_dir.dot(Vector3.UP)) > 0.98 else Vector3.UP
+		grapple_beam.look_at(grapple_target, up_v)
+		grapple_beam.rotate_x(PI * 0.5)
+
+func _stop_grapple(slingshot: bool):
+	is_grappling = false
+	if is_instance_valid(grapple_beam):
+		grapple_beam.visible = false
+	if slingshot and is_instance_valid(player):
+		player.velocity.y = maxf(player.velocity.y, 12.0)
+		grant_fall_safety(3.5)
+
+# --- AIR GROUND-SLAM ---
+func _start_ground_slam():
+	is_slamming = true
+	slam_cooldown = 2.5
+	grant_fall_safety(3.0)
+	player.velocity.x *= 0.25
+	player.velocity.z *= 0.25
+	player.velocity.y = -42.0
+
+func _process_ground_slam(_delta: float):
+	if not is_slamming:
+		return
+	if player.is_on_floor():
+		is_slamming = false
+		_detonate_ground_slam()
+	else:
+		player.velocity.y = minf(player.velocity.y, -38.0)
+
+func _detonate_ground_slam():
+	var origin: Vector3 = player.global_position
+	trigger_shake(0.42, 0.28)
+	_spawn_shockwave_ring(origin + Vector3(0.0, 0.2, 0.0), Color(1.0, 0.48, 0.1), 13.0)
+
+	var hit_count: int = 0
+	var space_state: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	if space_state:
+		var sq := PhysicsShapeQueryParameters3D.new()
+		var sp := SphereShape3D.new()
+		sp.radius = 12.5
+		sq.shape = sp
+		sq.transform = Transform3D(Basis.IDENTITY, origin)
+		sq.exclude = [player.get_rid()]
+		var hits: Array[Dictionary] = space_state.intersect_shape(sq, 24)
+		for h in hits:
+			var c = h.get("collider")
+			if not is_instance_valid(c) or c == player:
+				continue
+			if c is ExplosiveBarrel:
+				(c as ExplosiveBarrel).explode()
+				hit_count += 1
+				continue
+			if c is Node3D:
+				var away: Vector3 = (c as Node3D).global_position - origin
+				away.y = 0.0
+				away = away.normalized() if away.length() > 0.05 else Vector3(1, 0, 0)
+				var impulse: Vector3 = away * 22.0 + Vector3(0.0, 14.0, 0.0)
+				if c is CharacterBody3D:
+					(c as CharacterBody3D).velocity += impulse
+					hit_count += 1
+				elif c is RigidBody3D:
+					var rb: RigidBody3D = c as RigidBody3D
+					rb.apply_central_impulse(impulse * maxf(rb.mass, 1.0))
+					hit_count += 1
+				if c.has_method("take_damage"):
+					c.take_damage(160.0)
+
+	if hit_count > 0:
+		register_event("explosion", 200 + hit_count * 50, "☄️ GROUND SLAM! (%d HIT)" % hit_count)
+	else:
+		show_popup("☄️ GROUND SLAM!", Color(1.0, 0.55, 0.15))
+
+func _spawn_shockwave_ring(pos: Vector3, col: Color, max_scale: float):
+	if not get_tree().current_scene:
+		return
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.72
+	tm.outer_radius = 1.0
+	tm.rings = 16
+	tm.ring_segments = 8
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 5.0
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tm.material = mat
+	ring.mesh = tm
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_tree().current_scene.add_child(ring)
+	ring.global_position = pos
+	ring.scale = Vector3(0.5, 0.4, 0.5)
+	var tw := ring.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(max_scale, 0.4, max_scale), 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.38)
+	tw.chain().tween_callback(ring.queue_free)
+
+# --- FLOATING NEON STUNT RINGS ---
+func _spawn_stunt_ring():
+	if not is_instance_valid(player) or not get_tree().current_scene:
+		return
+	var tm: Node = get_tree().current_scene.find_child("TrafficManager", true, false)
+	var wps: Array = tm.get("waypoints") if (is_instance_valid(tm) and "waypoints" in tm) else []
+	var ref: Array = _get_reference_origin_and_dir()
+	var origin: Vector3 = ref[0] as Vector3
+	var fwd: Vector3 = ref[1] as Vector3
+
+	var spawn_pos: Vector3 = origin + fwd * 36.0 + Vector3(0.0, 3.0, 0.0)
+	if not wps.is_empty():
+		for _i in range(10):
+			var wp: Vector3 = wps[randi() % wps.size()] as Vector3
+			var d: float = wp.distance_to(origin)
+			if d > 25.0 and d < 85.0:
+				spawn_pos = wp + Vector3(0.0, 2.8, 0.0)
+				break
+
+	var area := Area3D.new()
+	area.name = "NeonStuntRing"
+	var mesh := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 2.6
+	torus.outer_radius = 3.1
+	torus.rings = 18
+	torus.ring_segments = 8
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.1, 0.95, 1.0)
+	mat.emission_enabled = true
+	mat.emission = Color(0.1, 0.95, 1.0)
+	mat.emission_energy_multiplier = 4.5
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	torus.material = mat
+	mesh.mesh = torus
+	mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	area.add_child(mesh)
+
+	var col := CollisionShape3D.new()
+	var sp := SphereShape3D.new()
+	sp.radius = 3.6
+	col.shape = sp
+	area.add_child(col)
+
+	get_tree().current_scene.add_child(area)
+	area.global_position = spawn_pos
+	active_ring = area
+
+	area.body_entered.connect(func(body: Node3D):
+		if not is_instance_valid(area) or area != active_ring:
+			return
+		var cur_c = player.get("current_car") if is_instance_valid(player) else null
+		if body == player or (is_instance_valid(cur_c) and body == cur_c):
+			active_ring = null
+			ring_respawn_timer = 1.8
+			nitro_fuel = 1.0
+			overdrive_charge = minf(overdrive_charge + 35.0, 100.0)
+			_spawn_shockwave_ring(area.global_position, Color(0.1, 0.95, 1.0), 8.0)
+			register_event("stunt", 400, "💎 STUNT RING!")
+			trigger_shake(0.14, 0.14)
+			area.queue_free()
+	)
+
+# --- GOLDEN CHAOS CRATES (RANDOM POWER-UP SUPPLY DROPS) ---
+func spawn_chaos_crate_ahead():
+	var ref: Array = _get_reference_origin_and_dir()
+	var origin: Vector3 = ref[0] as Vector3
+	var fwd: Vector3 = ref[1] as Vector3
+	var pos: Vector3 = origin + fwd * 10.0
+	pos.y = _ground_y_at(pos, origin.y) + 0.9
+	_create_chaos_crate_at(pos)
+	show_popup("📦 GOLDEN CHAOS CRATE DROPPED!", Color(1.0, 0.85, 0.15))
+
+func _spawn_chaos_crate_nearby():
+	if not is_instance_valid(player) or not get_tree().current_scene:
+		return
+	var ref: Array = _get_reference_origin_and_dir()
+	var origin: Vector3 = ref[0] as Vector3
+	var pos: Vector3 = origin + Vector3(randf_range(-38.0, 38.0), 0.0, randf_range(-38.0, 38.0))
+	pos.y = _ground_y_at(pos, origin.y) + 0.9
+	_create_chaos_crate_at(pos)
+
+func _create_chaos_crate_at(pos: Vector3):
+	if is_instance_valid(active_crate):
+		active_crate.queue_free()
+	if not get_tree().current_scene:
+		return
+	var area := Area3D.new()
+	area.name = "GoldenChaosCrate"
+
+	var cube := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.5, 1.5, 1.5)
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(1.0, 0.82, 0.1)
+	cmat.emission_enabled = true
+	cmat.emission = Color(1.0, 0.72, 0.05)
+	cmat.emission_energy_multiplier = 2.8
+	bm.material = cmat
+	cube.mesh = bm
+	cube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	area.add_child(cube)
+
+	# Tall vertical sky-beacon so players spot crates across the city!
+	var beacon := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.18
+	cyl.bottom_radius = 0.45
+	cyl.height = 38.0
+	cyl.radial_segments = 8
+	cyl.rings = 1
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(1.0, 0.88, 0.2, 0.28)
+	bmat.emission_enabled = true
+	bmat.emission = Color(1.0, 0.85, 0.15)
+	bmat.emission_energy_multiplier = 3.0
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cyl.material = bmat
+	beacon.mesh = cyl
+	beacon.position = Vector3(0.0, 19.0, 0.0)
+	beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	area.add_child(beacon)
+
+	var col := CollisionShape3D.new()
+	var sp := SphereShape3D.new()
+	sp.radius = 2.2
+	col.shape = sp
+	area.add_child(col)
+
+	get_tree().current_scene.add_child(area)
+	area.global_position = pos
+	active_crate = area
+
+	area.body_entered.connect(func(body: Node3D):
+		if not is_instance_valid(area) or area != active_crate:
+			return
+		var cur_c = player.get("current_car") if is_instance_valid(player) else null
+		if body == player or (is_instance_valid(cur_c) and body == cur_c):
+			active_crate = null
+			crate_respawn_timer = 32.0
+			_spawn_shockwave_ring(area.global_position, Color(1.0, 0.85, 0.1), 7.5)
+			_grant_random_crate_reward()
+			area.queue_free()
+	)
+
+func _grant_random_crate_reward():
+	var roll: int = randi() % 5
+	trigger_shake(0.22, 0.2)
+	match roll:
+		0:
+			activate_overdrive()
+		1:
+			super_jump_timer = 20.0
+			show_popup("🦘 CRATE: SUPER JUMP (20s)!", Color(0.3, 1.0, 0.5))
+		2:
+			invincible_timer = 15.0
+			show_popup("🛡️ CRATE: INVINCIBLE RAMMER (15s)!", Color(0.35, 0.85, 1.0))
+		3:
+			register_event("stunt", 600, "💰 CRATE JACKPOT!")
+		4:
+			spawn_barrel_rain()
+
+# --- EXPLOSIVE BARREL RAIN (Phone 7777 / Crate Reward) ---
+func spawn_barrel_rain():
+	if not is_instance_valid(player) or not get_tree().current_scene:
+		return
+	_prune_invalid(spawned_barrels)
+	var ref: Array = _get_reference_origin_and_dir()
+	var origin: Vector3 = ref[0] as Vector3
+	var fwd: Vector3 = ref[1] as Vector3
+	var center: Vector3 = origin + fwd * 12.0
+	for i in range(6):
+		while spawned_barrels.size() >= MAX_BARRELS:
+			var old_b: Node3D = spawned_barrels.pop_front()
+			if is_instance_valid(old_b):
+				old_b.queue_free()
+		var ang: float = (TAU / 6.0) * float(i)
+		var target_p: Vector3 = center + Vector3(cos(ang) * 3.8, 0.0, sin(ang) * 3.8)
+		var ground_y: float = _ground_y_at(target_p, origin.y)
+		var barrel := ExplosiveBarrel.new()
+		get_tree().current_scene.add_child(barrel)
+		barrel.global_position = Vector3(target_p.x, ground_y + 16.0 + float(i) * 1.5, target_p.z)
+		spawned_barrels.append(barrel)
+		var tw := barrel.create_tween()
+		tw.tween_property(barrel, "global_position:y", ground_y, 0.55 + float(i) * 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	show_popup("☄️ BARREL RAIN INCOMING! SHOOT ONE!", Color(1.0, 0.35, 0.1))

@@ -344,7 +344,20 @@ func _exit_car():
 		var eject_pos := to_global(Vector3(3.0, 0.0, 0.0))
 		eject_pos.y = global_position.y + 1.0
 		player.global_position = eject_pos
-		player.velocity = Vector3.ZERO
+		var exit_spd: float = absf(current_forward_speed)
+		if exit_spd > 16.0:
+			var fwd_ej: Vector3 = global_transform.basis.z.normalized()
+			if not model_faces_backwards:
+				fwd_ej = -fwd_ej
+			player.velocity = fwd_ej * minf(exit_spd * 0.75, 28.0) + Vector3(0.0, 10.5, 0.0)
+			var fun_ej: Node = player.get("fun_manager")
+			if is_instance_valid(fun_ej):
+				if fun_ej.has_method("grant_fall_safety"):
+					fun_ej.grant_fall_safety(3.5)
+				if fun_ej.has_method("register_event"):
+					fun_ej.register_event("stunt", 150, "🪂 STUNT EJECT!")
+		else:
+			player.velocity = Vector3.ZERO
 		if "last_y_velocity" in player:
 			player.last_y_velocity = 0.0
 		if is_instance_valid(player_cam):
@@ -425,11 +438,18 @@ func _process_player_driving(delta: float):
 
 	# Hit-and-run damage
 	if ram_cooldown <= 0.0 and visual_speed > 6.0:
+		var ram_boosted: bool = nitro_on or (is_instance_valid(fun_drv) and fun_drv.has_method("is_invincible_rammer") and bool(fun_drv.is_invincible_rammer()))
 		for i in get_slide_collision_count():
 			var victim = get_slide_collision(i).get_collider()
 			if victim and victim != self and victim.has_method("take_damage"):
-				victim.take_damage(150.0)
-				ram_cooldown = 0.5
+				var ram_dmg: float = 350.0 if ram_boosted else 150.0
+				if ram_boosted and victim is CharacterBody3D:
+					(victim as CharacterBody3D).velocity += forward_dir * 28.0 + Vector3(0.0, 13.0, 0.0)
+				victim.take_damage(ram_dmg)
+				if ram_boosted and is_instance_valid(fun_drv) and fun_drv.has_method("register_event"):
+					fun_drv.register_event("wreck", 200, "💥 NITRO RAM!")
+					fun_drv.trigger_shake(0.24, 0.18)
+				ram_cooldown = 0.45
 				break
 
 func _process_ai_driving(delta: float):

@@ -624,13 +624,14 @@ func _physics_process(delta):
 		if velocity.y < -50.0: velocity.y = -50.0 
 		last_y_velocity = velocity.y 
 	elif is_on_floor() and not is_ragdolling:
-		if not is_flying and not true_dragon_active and last_y_velocity < -25.0: 
+		var fall_safe: bool = is_instance_valid(fun_manager) and fun_manager.is_fall_safe()
+		if not is_flying and not true_dragon_active and not fall_safe and last_y_velocity < -25.0: 
 			take_damage(abs(last_y_velocity) * 2.5)
 			if is_dead: return
 		last_y_velocity = 0.0 
 
 	if Input.is_action_just_pressed("ui_accept") and is_on_floor() and not is_drowning and not is_ragdolling:
-		var jump_mult: float = 1.75 if (is_instance_valid(fun_manager) and fun_manager.is_overdrive) else 1.0
+		var jump_mult: float = fun_manager.get_jump_multiplier() if is_instance_valid(fun_manager) else 1.0
 		velocity.y = JUMP_VELOCITY * jump_mult
 
 	if is_ragdolling:
@@ -661,8 +662,8 @@ func _physics_process(delta):
 	if cam: cam_basis = cam.global_transform.basis
 	
 	var current_speed = SPEED
-	if is_instance_valid(fun_manager) and fun_manager.is_overdrive:
-		current_speed = SPEED * 1.65
+	if is_instance_valid(fun_manager):
+		current_speed = SPEED * fun_manager.get_speed_multiplier()
 	if is_instance_valid(abilities):
 		if abilities.is_true_dragon: current_speed = SPEED * 4.0
 		elif abilities.is_chakra_mode: current_speed = SPEED * 2.5
@@ -860,6 +861,8 @@ func take_damage(amount):
 
 @rpc("any_peer", "call_local")
 func rpc_take_damage(amount):
+	if is_instance_valid(fun_manager) and fun_manager.is_invincible_rammer():
+		return
 	if is_admin: 
 		if is_instance_valid(abilities) and abilities.is_great_sage:
 			_spawn_no_effect_text("« ABSOLUTE DEFENSE »", Color(0.0, 0.8, 1.0))

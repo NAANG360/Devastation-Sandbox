@@ -144,7 +144,7 @@ func _add_fun_codes_hint():
 		return
 	var hint := Label.new()
 	hint.name = "FunCodesHint"
-	hint.text = "FREE: 1111 Ramp | 2222 Barrels | 3333 MoonG\n4444 NoStars | 5555 Overdrive | 6666 3★ | 9999 Car"
+	hint.text = "FREE: 1111 Ramp | 2222 Barrels | 3333 MoonG | 4444 Clear★\n5555 Overdrive | 6666 3★ | 7777 Rain | 8888 Crate | 0000 Fun | 9999 Car"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 11)
@@ -191,6 +191,21 @@ func _on_call_pressed():
 		if is_instance_valid(fun) and fun.has_method("show_popup"):
 			fun.show_popup("🚨 3-STAR CHASE ACTIVATED!", Color(1.0, 0.25, 0.2))
 		number_display.text = "3-Star Chase!"
+		toggle_phone()
+	elif code == "7777":
+		if is_instance_valid(fun) and fun.has_method("spawn_barrel_rain"):
+			fun.spawn_barrel_rain()
+		number_display.text = "Barrel Rain!"
+		toggle_phone()
+	elif code == "8888":
+		if is_instance_valid(fun) and fun.has_method("spawn_chaos_crate_ahead"):
+			fun.spawn_chaos_crate_ahead()
+		number_display.text = "Crate Dropped!"
+		toggle_phone()
+	elif code == "0000":
+		if is_instance_valid(fun) and fun.has_method("toggle_playground_mode"):
+			fun.toggle_playground_mode()
+		number_display.text = "Playground Toggled!"
 		toggle_phone()
 	elif code in ["9999", "7771", "7772", "7773", "7774"]:
 		number_display.text = "Loading Ad..."
