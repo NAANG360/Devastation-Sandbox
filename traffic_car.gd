@@ -239,7 +239,6 @@ func _physics_process(delta: float):
 		if is_player_driven and airtime_accum >= 0.7 and is_instance_valid(fun_node) and fun_node.has_method("register_airtime"):
 			fun_node.register_airtime(airtime_accum)
 		airtime_accum = 0.0
-	else:
 		velocity.y = minf(velocity.y, 0.0)
 
 	# Check player hijack / exit input
