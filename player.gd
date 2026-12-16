@@ -140,7 +140,8 @@ var sage_ui_rect: TextureRect = null # Changed to TextureRect for UI compatibili
 
 var current_weapon: String = "Fists"
 var can_attack: bool = true
-var crosshair: ColorRect
+var crosshair: Control
+var custom_weapon_models: Dictionary = {}
 
 @onready var kamui_sound = $KamuiSound
 @onready var push_sound = $PushSound 
@@ -293,17 +294,33 @@ func _ready():
 	if death_screen: death_screen.visible = false
 	if respawn_btn: respawn_btn.pressed.connect(_btn_respawn)
 	
-	crosshair = ColorRect.new()
+	crosshair = Control.new()
 	crosshair.name = "DynamicCrosshair"
-	crosshair.custom_minimum_size = Vector2(6, 6)
-	crosshair.size = Vector2(6, 6)
-	crosshair.color = Color.WHITE
 	crosshair.set_anchors_preset(Control.PRESET_CENTER)
-	crosshair.grow_horizontal = Control.GROW_DIRECTION_BOTH 
-	crosshair.grow_vertical = Control.GROW_DIRECTION_BOTH   
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	crosshair.visible = false
-	if has_node("CanvasLayer"): $CanvasLayer.add_child(crosshair)
+	for seg in [
+		Rect2(-1, -1, 2, 2),
+		Rect2(-12, -1, 7, 2),
+		Rect2(5, -1, 7, 2),
+		Rect2(-1, -12, 2, 7),
+		Rect2(-1, 5, 2, 7)
+	]:
+		var shadow_r := ColorRect.new()
+		shadow_r.color = Color(0.0, 0.0, 0.0, 0.7)
+		shadow_r.position = seg.position - Vector2(1, 1)
+		shadow_r.size = seg.size + Vector2(2, 2)
+		shadow_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		crosshair.add_child(shadow_r)
+		var tick := ColorRect.new()
+		tick.color = Color(1.0, 1.0, 1.0, 0.95)
+		tick.position = seg.position
+		tick.size = seg.size
+		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		crosshair.add_child(tick)
+	if has_node("CanvasLayer"):
+		$CanvasLayer.add_child(crosshair)
+	_build_custom_weapon_models()
 	
 	if weapon_wheel: weapon_wheel.visible = false
 	if wheel_btn: wheel_btn.pressed.connect(toggle_weapon_wheel)
@@ -498,11 +515,11 @@ func _physics_process(delta):
 	if not is_inside_tree() or is_dead: return 
 	
 	if is_instance_valid(minimap_cam):
-		minimap_cam.global_position = Vector3(global_position.x, 200.0, global_position.z)
+		minimap_cam.global_position = Vector3(global_position.x, global_position.y + 110.0, global_position.z)
 		minimap_cam.global_rotation_degrees = Vector3(-90, 0, 0)
 		minimap_update_timer -= delta
 		if minimap_update_timer <= 0.0 and is_instance_valid(minimap_viewport):
-			minimap_update_timer = 0.25
+			minimap_update_timer = 0.35
 			minimap_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if is_instance_valid(minimap_pointer) and is_instance_valid(cam):
 		minimap_pointer.global_rotation = Vector3(deg_to_rad(-90), cam.global_rotation.y, 0)
@@ -997,6 +1014,92 @@ func _equip_and_close(w_name: String):
 	rpc("rpc_equip_weapon", w_name)
 	if weapon_wheel and weapon_wheel.visible: toggle_weapon_wheel()
 
+func _sync_crosshair_visibility():
+	if not is_instance_valid(crosshair) or not is_multiplayer_authority():
+		return
+	var wheel_open: bool = is_instance_valid(circular_wheel) and circular_wheel.is_open
+	var in_car_now: bool = is_instance_valid(current_car)
+	var is_ranged: bool = current_weapon != "Fists" and current_weapon != "Bat"
+	crosshair.visible = is_ranged and not wheel_open and not in_car_now
+
+func _make_wpart(size: Vector3, pos: Vector3, col: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 0.55
+	mat.metallic = 0.35
+	bm.material = mat
+	mi.mesh = bm
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+func _build_custom_weapon_models():
+	var mount_parent: Node3D = null
+	var base_pos := Vector3(0.32, -0.24, -0.58)
+	if is_instance_valid(pistol_model) and pistol_model.get_parent() is Node3D:
+		mount_parent = pistol_model.get_parent() as Node3D
+		base_pos = pistol_model.position
+	elif is_instance_valid(cam):
+		mount_parent = cam
+	elif is_instance_valid(player_model):
+		mount_parent = player_model
+		base_pos = Vector3(0.4, 1.0, 0.4)
+	if not is_instance_valid(mount_parent):
+		return
+
+	var specs: Dictionary = {
+		"Bat": [
+			{"s": Vector3(0.06, 0.06, 0.72), "p": Vector3(0, 0.05, -0.22), "c": Color(0.62, 0.42, 0.22)},
+			{"s": Vector3(0.045, 0.045, 0.24), "p": Vector3(0, 0.05, 0.22), "c": Color(0.18, 0.18, 0.2)}
+		],
+		"SMG": [
+			{"s": Vector3(0.08, 0.11, 0.42), "p": Vector3(0, 0, -0.05), "c": Color(0.18, 0.19, 0.21)},
+			{"s": Vector3(0.045, 0.18, 0.07), "p": Vector3(0, -0.13, -0.08), "c": Color(0.12, 0.12, 0.14)},
+			{"s": Vector3(0.04, 0.04, 0.2), "p": Vector3(0, 0.02, -0.32), "c": Color(0.28, 0.29, 0.32)}
+		],
+		"Sniper": [
+			{"s": Vector3(0.07, 0.1, 0.62), "p": Vector3(0, 0, -0.1), "c": Color(0.24, 0.26, 0.22)},
+			{"s": Vector3(0.035, 0.035, 0.52), "p": Vector3(0, 0.02, -0.58), "c": Color(0.14, 0.14, 0.16)},
+			{"s": Vector3(0.055, 0.055, 0.26), "p": Vector3(0, 0.09, -0.12), "c": Color(0.1, 0.1, 0.12)}
+		],
+		"Minigun": [
+			{"s": Vector3(0.18, 0.18, 0.36), "p": Vector3(0, -0.04, 0.0), "c": Color(0.2, 0.21, 0.23)},
+			{"s": Vector3(0.12, 0.12, 0.56), "p": Vector3(0, -0.04, -0.44), "c": Color(0.32, 0.34, 0.36)}
+		],
+		"RPG": [
+			{"s": Vector3(0.11, 0.11, 0.92), "p": Vector3(0, 0.04, -0.14), "c": Color(0.28, 0.34, 0.24)},
+			{"s": Vector3(0.16, 0.16, 0.22), "p": Vector3(0, 0.04, -0.66), "c": Color(0.55, 0.22, 0.16)}
+		],
+		"Plasma": [
+			{"s": Vector3(0.1, 0.13, 0.48), "p": Vector3(0, 0, -0.12), "c": Color(0.84, 0.85, 0.88)},
+			{"s": Vector3(0.06, 0.06, 0.26), "p": Vector3(0, 0.02, -0.42), "c": Color(0.2, 0.55, 0.78)}
+		],
+		"Impulse": [
+			{"s": Vector3(0.14, 0.14, 0.46), "p": Vector3(0, 0, -0.12), "c": Color(0.22, 0.22, 0.26)},
+			{"s": Vector3(0.19, 0.19, 0.12), "p": Vector3(0, 0, -0.40), "c": Color(0.42, 0.34, 0.62)}
+		],
+		"Flamethrower": [
+			{"s": Vector3(0.12, 0.14, 0.56), "p": Vector3(0, -0.02, -0.16), "c": Color(0.68, 0.22, 0.16)},
+			{"s": Vector3(0.05, 0.05, 0.34), "p": Vector3(0, 0.02, -0.52), "c": Color(0.22, 0.22, 0.24)}
+		],
+		"C4": [
+			{"s": Vector3(0.16, 0.07, 0.12), "p": Vector3(0, -0.04, -0.1), "c": Color(0.48, 0.46, 0.38)},
+			{"s": Vector3(0.05, 0.03, 0.05), "p": Vector3(0, 0.01, -0.1), "c": Color(0.75, 0.18, 0.16)}
+		]
+	}
+	for w_key in specs.keys():
+		var root := Node3D.new()
+		root.name = "CustomWeapon_" + str(w_key)
+		root.position = base_pos
+		root.visible = false
+		for part in (specs[w_key] as Array):
+			root.add_child(_make_wpart(part["s"] as Vector3, part["p"] as Vector3, part["c"] as Color))
+		mount_parent.add_child(root)
+		custom_weapon_models[str(w_key)] = root
+
 @rpc("any_peer", "call_local")
 func rpc_equip_weapon(weapon_name: String):
 	current_weapon = weapon_name
@@ -1004,6 +1107,11 @@ func rpc_equip_weapon(weapon_name: String):
 	if is_instance_valid(pistol_model): pistol_model.visible = (weapon_name == "Pistol")
 	if is_instance_valid(shotgun_model): shotgun_model.visible = (weapon_name == "Shotgun")
 	if is_instance_valid(rifle_model): rifle_model.visible = (weapon_name == "Rifle")
+	for wk in custom_weapon_models.keys():
+		var mdl: Node3D = custom_weapon_models[wk] as Node3D
+		if is_instance_valid(mdl):
+			mdl.visible = (str(wk) == weapon_name)
+	_sync_crosshair_visibility()
 
 # ==========================================
 # TRUE FIRST-PERSON AIMING LOGIC
@@ -1012,14 +1120,28 @@ func _btn_attack():
 	if not can_attack or is_drowning: return 
 	can_attack = false
 	
-	var origin = global_position + Vector3(0, 1.2, 0)
-	var shoot_dir = -global_transform.basis.z.normalized()
-	
-	if cam:
-		# Shoot directly out of the center of the camera lens!
-		var vp_center = get_viewport().get_visible_rect().size / 2.0
-		origin = cam.project_ray_origin(vp_center)
-		shoot_dir = cam.project_ray_normal(vp_center)
+	var muzzle_origin: Vector3 = global_position + Vector3(0.0, 1.35, 0.0)
+	var origin: Vector3 = muzzle_origin
+	var shoot_dir: Vector3 = -global_transform.basis.z.normalized()
+	var active_cam: Camera3D = get_viewport().get_camera_3d()
+	if not is_instance_valid(active_cam):
+		active_cam = cam
+	if is_instance_valid(active_cam):
+		var vp_center: Vector2 = get_viewport().get_visible_rect().size * 0.5
+		var cam_origin: Vector3 = active_cam.project_ray_origin(vp_center)
+		var cam_dir: Vector3 = active_cam.project_ray_normal(vp_center).normalized()
+		var aim_target: Vector3 = cam_origin + cam_dir * 180.0
+		var ss: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		if ss:
+			var aq := PhysicsRayQueryParameters3D.create(cam_origin + cam_dir * 0.6, aim_target)
+			aq.exclude = [self.get_rid()]
+			aq.collide_with_areas = false
+			var ahit: Dictionary = ss.intersect_ray(aq)
+			if ahit and ahit.has("position"):
+				aim_target = ahit["position"] as Vector3
+		origin = muzzle_origin
+		var to_target: Vector3 = aim_target - muzzle_origin
+		shoot_dir = to_target.normalized() if to_target.length() > 0.25 else cam_dir
 
 	rpc("rpc_perform_attack", current_weapon, origin, shoot_dir)
 	
@@ -1118,7 +1240,7 @@ func rpc_perform_attack(w_name: String, origin: Vector3, dir: Vector3):
 	elif w_name == "SMG":
 		for _s in range(4):
 			if gun_sound: gun_sound.play()
-			_rpc_hitscan(origin, dir, 90.0, 14.0, 0.035)
+			_rpc_hitscan(origin, dir, 95.0, 14.0, 0.014)
 			await get_tree().create_timer(0.055).timeout
 
 	elif w_name == "Sniper":
@@ -1129,7 +1251,7 @@ func rpc_perform_attack(w_name: String, origin: Vector3, dir: Vector3):
 	elif w_name == "Minigun":
 		for _m in range(5):
 			if gun_sound: gun_sound.play()
-			_rpc_hitscan(origin, dir, 110.0, 12.0, 0.045)
+			_rpc_hitscan(origin, dir, 110.0, 12.0, 0.02)
 			await get_tree().create_timer(0.04).timeout
 
 	elif w_name == "Plasma":
@@ -1202,8 +1324,8 @@ func _rpc_hitscan(origin: Vector3, aim_dir: Vector3, max_dist: float, damage: fl
 	var target_point = origin + (final_dir * max_dist)
 	var space_state = get_world_3d().direct_space_state
 	var query = PhysicsRayQueryParameters3D.create(origin, target_point)
-	query.exclude = [self.get_rid()] 
-	query.collide_with_areas = true
+	query.exclude = [self.get_rid()]
+	query.collide_with_areas = false
 	if is_riding and is_instance_valid(my_beast): query.exclude.append(my_beast.get_rid()) 
 	var result = space_state.intersect_ray(query)
 	var hit_pos = target_point
@@ -1409,6 +1531,44 @@ func add_menu_button(btn_text: String, action: Callable):
 # ==========================================
 # EXACT MAP WRAPPER TP ANCHOR SEARCH
 # ==========================================
+func _find_safe_map_surface(map_root: Node3D, base_pos: Vector3) -> Vector3:
+	var sp_node: Node = map_root.find_child("SpawnPoint", true, false)
+	if is_instance_valid(sp_node) and sp_node is Node3D:
+		return (sp_node as Node3D).global_position + Vector3(0.0, 2.0, 0.0)
+
+	var ss: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	if ss:
+		for off in [Vector2(0, 0), Vector2(10, 0), Vector2(-10, 0), Vector2(0, 10), Vector2(0, -10), Vector2(20, 20)]:
+			var rx: float = base_pos.x + off.x
+			var rz: float = base_pos.z + off.y
+			var q := PhysicsRayQueryParameters3D.create(Vector3(rx, base_pos.y + 500.0, rz), Vector3(rx, base_pos.y - 200.0, rz))
+			q.exclude = [self.get_rid()]
+			q.collide_with_areas = false
+			var hit: Dictionary = ss.intersect_ray(q)
+			if hit and hit.has("position"):
+				var hp: Vector3 = hit["position"] as Vector3
+				return Vector3(hp.x, hp.y + 3.0, hp.z)
+
+	var max_y: float = base_pos.y + 12.0
+	var sum_x: float = 0.0
+	var sum_z: float = 0.0
+	var count: int = 0
+	var meshes: Array[Node] = map_root.find_children("*", "MeshInstance3D", true, false)
+	for m_node in meshes:
+		if m_node is MeshInstance3D and (m_node as MeshInstance3D).mesh != null:
+			var mi: MeshInstance3D = m_node as MeshInstance3D
+			var aabb: AABB = mi.mesh.get_aabb()
+			var top_pt: Vector3 = mi.to_global(aabb.get_center() + Vector3(0.0, aabb.size.y * 0.5, 0.0))
+			if top_pt.y > max_y and top_pt.y < base_pos.y + 450.0:
+				max_y = top_pt.y
+			if count < 12:
+				sum_x += top_pt.x
+				sum_z += top_pt.z
+				count += 1
+	if count > 0:
+		return Vector3(sum_x / float(count), max_y + 4.0, sum_z / float(count))
+	return Vector3(base_pos.x, max_y + 4.0, base_pos.z)
+
 func _get_dynamic_spawn_point() -> Vector3:
 	var active_scene = get_tree().current_scene
 	if not active_scene: return Vector3(0, 50, 0)
@@ -1418,8 +1578,8 @@ func _get_dynamic_spawn_point() -> Vector3:
 	var map_loader = active_scene.get_node_or_null("MapLoader")
 	if map_loader and map_loader.get("loaded_client_map") != null:
 		var map_root = map_loader.loaded_client_map
-		if is_instance_valid(map_root):
-			return map_root.global_position + Vector3(0, 5.0, 0)
+		if is_instance_valid(map_root) and map_root is Node3D:
+			return _find_safe_map_surface(map_root as Node3D, (map_root as Node3D).global_position)
 				
 	var net_pos = Vector3.ZERO
 	if get_parent() and "global_position" in get_parent(): net_pos = get_parent().global_position
@@ -1468,13 +1628,13 @@ func _teleport_travel(dim_x: float, map_path: String):
 	else:
 		if map_loader and map_loader.has_method("load_client_map"): map_loader.load_client_map(map_path, map_pos)
 		
-	global_position = map_pos + Vector3(0, 50, 0)
-	
-	await get_tree().process_frame
-	if not is_inside_tree(): return
-	await get_tree().process_frame
-	if not is_inside_tree(): return
-	
+	global_position = map_pos + Vector3(0, 120, 0)
+	velocity = Vector3.ZERO
+	if is_instance_valid(fun_manager) and fun_manager.has_method("grant_fall_safety"):
+		fun_manager.grant_fall_safety(5.0)
+	for _f in range(5):
+		await get_tree().physics_frame
+		if not is_inside_tree(): return
 	var dest = _get_dynamic_spawn_point()
 	
 	if is_riding and is_instance_valid(my_beast): my_beast.global_position = dest
