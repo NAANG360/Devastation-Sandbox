@@ -85,12 +85,12 @@ var popup_label: Label = null
 var hitmarker_label: Label = null
 var dash_btn: Button = null
 var nitro_btn: Button = null
-var hop_btn: Button
-var flip_car_btn: Button
-var slowmo_btn: Button
-var cash_label: Label
+var hop_btn: Button = null
+var flip_car_btn: Button = null
+var slowmo_btn: Button = null
+var cash_label: Label = null
 var cash: int = 0
-var slowmo_active: bool = false = null
+var slowmo_active: bool = false
 var overdrive_border: ColorRect = null
 
 var popup_tween: Tween = null

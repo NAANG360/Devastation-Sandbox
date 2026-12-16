@@ -134,7 +134,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          "$GODOT_BIN" --headless --path "$GITHUB_WORKSPACE"             --export-debug "Devastation Sandbox"             "artifacts/DevastationSandbox-v0.70.0-debug.apk"
+          "$GODOT_BIN" --headless --path "$GITHUB_WORKSPACE"             --export-debug "Devastation Sandbox"             "artifacts/DevastationSandbox-v0.70.0-debug.apk" 2>&1 | tee "$RUNNER_TEMP/export.log"
+          if grep -E "SCRIPT ERROR: Parse Error|Failed to load script" "$RUNNER_TEMP/export.log"; then
+            echo "::error::GDScript parse error detected during export! Failing build."
+            exit 1
+          fi
           test -s artifacts/DevastationSandbox-v0.70.0-debug.apk
           file artifacts/DevastationSandbox-v0.70.0-debug.apk
           unzip -l artifacts/DevastationSandbox-v0.70.0-debug.apk | grep -q "AndroidManifest.xml"
