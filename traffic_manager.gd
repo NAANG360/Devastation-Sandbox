@@ -2,21 +2,24 @@ class_name TrafficManager
 extends Node3D
 
 @export var city_map: Node3D
-@export var max_traffic_cars: int = 5
-@export var min_spawn_dist: float = 28.0
+@export var max_traffic_cars: int = 7
+@export var min_spawn_dist: float = 20.0
 @export var max_spawn_dist: float = 95.0
-@export var despawn_dist: float = 115.0
+@export var despawn_dist: float = 120.0
 @export var convert_static_cars: bool = true
 
 const CAR_KEYWORDS: Array[String] = [
 	"car", "bus", "truck", "van", "taxi", "ambulance", "suv", "sedan",
-	"jeep", "pickup", "vehicle", "coupe", "hatchback", "fire truck",
-	"garbage", "delivery", "police car", "school bus", "limo", "beetle", "sport"
+	"jeep", "pickup", "vehicle", "coupe", "hatchback", "fire truck", "firetruck",
+	"garbage", "delivery", "police", "school bus", "schoolbus", "limo", "beetle",
+	"sport", "cab", "camper", "trailer", "tractor", "forklift", "motorbike",
+	"motorcycle", "minivan", "wagon", "convertible", "mixer", "dump", "ice cream", "icecream"
 ]
 const EXCLUDE_KEYWORDS: Array[String] = [
 	"building", "house", "shop", "store", "garage", "parking", "sign",
-	"road", "street", "light", "pole", "tree", "ground", "floor", "park",
-	"billboard", "stop", "station", "wash", "dealership", "carpet", "card", "cart"
+	"road", "street", "light", "pole", "tree", "ground", "floor", "park_bench",
+	"billboard", "stop", "station", "wash", "dealership", "carpet", "card", "cart",
+	"officer", "npc", "character", "hydrant", "trash", "bin", "can"
 ]
 const ROAD_KEYWORDS: Array[String] = ["road", "street", "asphalt", "highway", "intersection", "crosswalk", "lane", "avenue"]
 const FOOTPATH_KEYWORDS: Array[String] = ["sidewalk", "footpath", "walkway", "pavement", "curb", "pedestrian", "path"]
@@ -44,7 +47,7 @@ func _ready():
 	call_deferred("_initialize_traffic_system")
 
 func _initialize_traffic_system():
-	for _i in range(4):
+	for _i in range(6):
 		await get_tree().physics_frame
 		if not is_inside_tree(): return
 
@@ -52,11 +55,29 @@ func _initialize_traffic_system():
 		await _harvest_and_remove_static_cars()
 		if not is_inside_tree(): return
 
+	# Wait for low_poly_city.gd to finish batch-baking road/ground collision (up to 4s)
+	var wait_t: float = 0.0
+	while wait_t < 4.0 and is_instance_valid(city_map):
+		if "physics_built" in city_map and bool(city_map.get("physics_built")):
+			break
+		await get_tree().create_timer(0.25).timeout
+		if not is_inside_tree(): return
+		wait_t += 0.25
+
+	if templates.is_empty():
+		_build_fallback_templates()
+
 	await _build_road_and_footpath_graphs()
 	if not is_inside_tree(): return
 
+	if waypoints.size() < 4:
+		_build_fallback_road_loop()
+
 	is_ready_to_spawn = (not templates.is_empty() and waypoints.size() >= 2)
 	print("TrafficManager: Ready! Cars=%d, RoadWPs=%d, FootpathWPs=%d" % [templates.size(), waypoints.size(), footpath_waypoints.size()])
+	if is_ready_to_spawn:
+		for _s in range(3):
+			_manage_traffic()
 
 # ==============================================================================
 # 1. HARVEST STATIC CARS FROM MAP, BUNDLE BODY + TIRES, AND REMOVE FROM MAP
@@ -227,7 +248,7 @@ func _build_template_from_parts(family_name: String, primary: Node3D, parts: Arr
 	# Reject malformed clusters, huge props, or tiny debris
 	var horiz_min: float = minf(bounds.size.x, bounds.size.z)
 	var horiz_max: float = maxf(bounds.size.x, bounds.size.z)
-	if horiz_min < 1.0 or horiz_min > 4.2 or horiz_max < 2.2 or horiz_max > 11.0 or bounds.size.y < 0.7 or bounds.size.y > 4.5:
+	if horiz_min < 0.75 or horiz_min > 4.8 or horiz_max < 1.8 or horiz_max > 13.5 or bounds.size.y < 0.6 or bounds.size.y > 5.2:
 		return null
 
 	# Compute exact yaw to align the car's TRUE FRONT onto Godot's -Z forward axis!
@@ -537,7 +558,7 @@ func _manage_traffic():
 	var car: TrafficCar = TrafficCar.new()
 	car.name = "TrafficCar_" + str(Time.get_ticks_msec())
 	car.cruise_speed = randf_range(10.0, 16.0)
-	var visual_copy: Node3D = tmpl.root_node.duplicate(Node.DUPLICATE_USE_INSTANTIATION) as Node3D
+	var visual_copy: Node3D = tmpl.root_node.duplicate() as Node3D
 	add_child(car)
 	car.setup_vehicle(visual_copy, tmpl.bounds, self, spawn_wp, next_wp, tmpl.faces_backwards)
 	car.global_position = spawn_pos + Vector3(0, 0.35, 0)
@@ -563,7 +584,7 @@ func spawn_parked_template_car(template_idx: int, spawn_pos: Vector3, forward_di
 	var car: TrafficCar = TrafficCar.new()
 	car.name = "PhoneCar_" + str(Time.get_ticks_msec())
 	car.cruise_speed = 14.0
-	var visual_copy: Node3D = tmpl.root_node.duplicate(Node.DUPLICATE_USE_INSTANTIATION) as Node3D
+	var visual_copy: Node3D = tmpl.root_node.duplicate() as Node3D
 	add_child(car)
 	car.setup_vehicle(visual_copy, tmpl.bounds, self, -1, -1, tmpl.faces_backwards)
 	car.set_parked_for_player(player_node)
@@ -575,3 +596,76 @@ func spawn_parked_template_car(template_idx: int, spawn_pos: Vector3, forward_di
 		car.rotation.y = atan2(-flat_dir.x, -flat_dir.z)
 
 	return car
+
+func _build_fallback_templates():
+	var palette: Array[Color] = [
+		Color(0.74, 0.2, 0.18),
+		Color(0.22, 0.36, 0.56),
+		Color(0.84, 0.84, 0.82),
+		Color(0.26, 0.28, 0.30),
+		Color(0.76, 0.58, 0.18)
+	]
+	for i in range(palette.size()):
+		var root := Node3D.new()
+		root.name = "FallbackCar_" + str(i)
+		var body := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.9, 0.75, 4.1)
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = palette[i]
+		bmat.roughness = 0.45
+		bm.material = bmat
+		body.mesh = bm
+		body.position = Vector3(0.0, 0.65, 0.0)
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(body)
+
+		var cabin := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(1.65, 0.62, 2.0)
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_color = Color(0.16, 0.20, 0.24)
+		cmat.roughness = 0.25
+		cm.material = cmat
+		cabin.mesh = cm
+		cabin.position = Vector3(0.0, 1.3, 0.15)
+		cabin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(cabin)
+
+		for wx in [-0.92, 0.92]:
+			for wz in [-1.25, 1.25]:
+				var w := MeshInstance3D.new()
+				var wm := CylinderMesh.new()
+				wm.top_radius = 0.34
+				wm.bottom_radius = 0.34
+				wm.height = 0.26
+				wm.radial_segments = 10
+				var wmat := StandardMaterial3D.new()
+				wmat.albedo_color = Color(0.12, 0.12, 0.13)
+				wmat.roughness = 0.85
+				wm.material = wmat
+				w.mesh = wm
+				w.rotation_degrees.z = 90.0
+				w.position = Vector3(wx, 0.34, wz)
+				w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(w)
+
+		var tmpl := CarTemplate.new()
+		tmpl.name = "Sedan_" + str(i)
+		tmpl.root_node = root
+		tmpl.bounds = AABB(Vector3(-0.95, 0.0, -2.05), Vector3(1.9, 1.65, 4.1))
+		tmpl.faces_backwards = false
+		templates.append(tmpl)
+
+func _build_fallback_road_loop():
+	var anchor := Vector3(-24.5, 0.5, 91.6)
+	if get_tree() and get_tree().current_scene:
+		var nm: Node = get_tree().current_scene.get_node_or_null("NetworkManager")
+		if is_instance_valid(nm) and nm is Node3D:
+			anchor = (nm as Node3D).global_position
+	var ring_pts: Array[Vector3] = []
+	for gx in range(-80, 81, 20):
+		for gz in range(-80, 81, 20):
+			if abs(gx) == 40 or abs(gz) == 40 or gx == 0 or gz == 0:
+				ring_pts.append(Vector3(anchor.x + float(gx), anchor.y + 0.25, anchor.z + float(gz)))
+	_build_graph_from_points(ring_pts, waypoints, adjacency, 12.0, 32.0)
