@@ -160,16 +160,9 @@ func _collect_pois():
 			pois.append(mk as Dictionary)
 
 	var lcm: Node = scene.find_child("LivingCityManager", true, false)
-	if is_instance_valid(lcm):
-		var named_checks: Array[Dictionary] = [
-			{"node": "SharmaJiChaiStall", "name": "Chai Stall", "code": "C", "col": Color(0.84, 0.52, 0.22)},
-			{"node": "EasterEgg_DevShrine", "name": "NAANG360 Shrine", "code": "S", "col": Color(0.56, 0.36, 0.88)},
-			{"node": "MegaBouncePad", "name": "Launch Pad", "code": "L", "col": Color(0.28, 0.76, 0.38)}
-		]
-		for nc in named_checks:
-			var found: Node = lcm.find_child(str(nc["node"]), true, false)
-			if is_instance_valid(found) and found is Node3D:
-				pois.append({"name": nc["name"], "code": nc["code"], "pos": (found as Node3D).global_position, "col": nc["col"]})
+	if is_instance_valid(lcm) and "map_markers" in lcm:
+		for mk in (lcm.get("map_markers") as Array):
+			pois.append(mk as Dictionary)
 
 	var crate: Node = scene.find_child("GoldenChaosCrate", true, false)
 	if is_instance_valid(crate) and crate is Node3D:

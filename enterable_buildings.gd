@@ -21,14 +21,30 @@ func _ready():
 func _find_local_player() -> CharacterBody3D:
 	if not get_tree() or not get_tree().current_scene:
 		return null
-	for node in get_tree().current_scene.get_children():
-		if node is CharacterBody3D and node.has_method("rpc_add_star"):
+	var nm: Node = get_tree().current_scene.get_node_or_null("NetworkManager")
+	if is_instance_valid(nm):
+		for node in nm.get_children():
+			if node is CharacterBody3D and node.has_method("rpc_add_star"):
+				if node.is_multiplayer_authority():
+					return node as CharacterBody3D
+	var fallback: CharacterBody3D = null
+	for node in get_tree().current_scene.find_children("*", "CharacterBody3D", true, false):
+		if node.has_method("rpc_add_star"):
 			if node.is_multiplayer_authority():
 				return node as CharacterBody3D
-	for node in get_tree().current_scene.get_children():
-		if node is CharacterBody3D and node.has_method("rpc_add_star"):
-			return node as CharacterBody3D
-	return null
+			if fallback == null:
+				fallback = node as CharacterBody3D
+	return fallback
+
+func _get_spawn_anchor() -> Vector3:
+	var p: CharacterBody3D = _find_local_player()
+	if is_instance_valid(p):
+		return p.global_position
+	if get_tree() and get_tree().current_scene:
+		var nm: Node = get_tree().current_scene.get_node_or_null("NetworkManager")
+		if is_instance_valid(nm) and nm is Node3D:
+			return (nm as Node3D).global_position
+	return Vector3(-24.5, 0.5, 91.6)
 
 func _ground_y(pos: Vector3, fallback_y: float) -> float:
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
@@ -48,8 +64,7 @@ func _setup_buildings():
 	if not is_inside_tree():
 		return
 
-	var p: CharacterBody3D = _find_local_player()
-	var anchor: Vector3 = p.global_position if is_instance_valid(p) else Vector3.ZERO
+	var anchor: Vector3 = _get_spawn_anchor()
 
 	# Look for WacDonald's on the city map (within 140m so it's actually reachable)
 	var wac_pos: Vector3 = _find_named_building(["wac", "mcd", "burger", "fastfood", "restaurant"], anchor, 140.0)

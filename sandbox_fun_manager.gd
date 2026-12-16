@@ -85,7 +85,12 @@ var popup_label: Label = null
 var hitmarker_label: Label = null
 var dash_btn: Button = null
 var nitro_btn: Button = null
-var hop_btn: Button = null
+var hop_btn: Button
+var flip_car_btn: Button
+var slowmo_btn: Button
+var cash_label: Label
+var cash: int = 0
+var slowmo_active: bool = false = null
 var overdrive_border: ColorRect = null
 
 var popup_tween: Tween = null
@@ -266,60 +271,97 @@ func _build_ui():
 	powerup_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(powerup_label)
 
-	# --- ON-FOOT GRAPPLE HOOK BUTTON (Above Dash) ---
-	grapple_btn = _make_action_button("🪝 GRAPPLE", Color(0.08, 0.72, 0.78))
+	# --- CASH COUNTER (Top-left below powerup pill) ---
+	cash_label = Label.new()
+	cash_label.text = "$0"
+	cash_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	cash_label.offset_left = 16
+	cash_label.offset_top = 208
+	cash_label.offset_right = 180
+	cash_label.offset_bottom = 238
+	cash_label.add_theme_font_size_override("font_size", 18)
+	cash_label.add_theme_color_override("font_color", Color(0.68, 0.92, 0.64))
+	cash_label.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.1))
+	cash_label.add_theme_constant_override("outline_size", 4)
+	cash_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cash_label)
+
+	# --- BULLET-TIME SLOW-MO TOGGLE (Top-left below cash) ---
+	slowmo_btn = _make_action_button("SLOW-MO", Color(0.2, 0.21, 0.24))
+	slowmo_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	slowmo_btn.offset_left = 14
+	slowmo_btn.offset_top = 244
+	slowmo_btn.offset_right = 122
+	slowmo_btn.offset_bottom = 282
+	slowmo_btn.add_theme_font_size_override("font_size", 13)
+	slowmo_btn.button_down.connect(toggle_slowmo)
+	add_child(slowmo_btn)
+
+	# --- ON-FOOT GRAPPLE HOOK BUTTON ---
+	grapple_btn = _make_action_button("GRAPPLE", Color(0.2, 0.22, 0.25))
 	grapple_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	grapple_btn.offset_left = -142
+	grapple_btn.offset_left = -132
 	grapple_btn.offset_right = -18
-	grapple_btn.offset_top = -376
+	grapple_btn.offset_top = -370
 	grapple_btn.offset_bottom = -320
 	grapple_btn.button_down.connect(_on_grapple_pressed)
 	add_child(grapple_btn)
 
-	# --- ON-FOOT DASH / AIR SLAM BUTTON (Bottom-right) ---
-	dash_btn = _make_action_button("💨 DASH", Color(0.12, 0.55, 0.92))
+	# --- ON-FOOT DASH / AIR SLAM BUTTON ---
+	dash_btn = _make_action_button("DASH", Color(0.24, 0.34, 0.46))
 	dash_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	dash_btn.offset_left = -132
 	dash_btn.offset_right = -18
-	dash_btn.offset_top = -310
-	dash_btn.offset_bottom = -254
+	dash_btn.offset_top = -308
+	dash_btn.offset_bottom = -258
 	dash_btn.button_down.connect(_on_dash_pressed)
 	add_child(dash_btn)
 
-	# --- DRIVING NITRO & HOP BUTTONS (Only visible while driving!) ---
-	nitro_btn = _make_action_button("🔥 NITRO", Color(0.95, 0.32, 0.08))
+	# --- DRIVING NITRO, HOP & FLIP/REPAIR BUTTONS ---
+	nitro_btn = _make_action_button("NITRO", Color(0.68, 0.26, 0.16))
 	nitro_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	nitro_btn.offset_left = -142
+	nitro_btn.offset_left = -136
 	nitro_btn.offset_right = -18
-	nitro_btn.offset_top = -235
-	nitro_btn.offset_bottom = -170
+	nitro_btn.offset_top = -232
+	nitro_btn.offset_bottom = -174
 	nitro_btn.visible = false
 	nitro_btn.button_down.connect(func(): is_nitro_held = true)
 	nitro_btn.button_up.connect(func(): is_nitro_held = false)
 	add_child(nitro_btn)
 
-	hop_btn = _make_action_button("⬆️ HOP", Color(0.2, 0.72, 0.35))
+	hop_btn = _make_action_button("HOP", Color(0.22, 0.48, 0.30))
 	hop_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	hop_btn.offset_left = -260
-	hop_btn.offset_right = -152
-	hop_btn.offset_top = -235
-	hop_btn.offset_bottom = -170
+	hop_btn.offset_left = -244
+	hop_btn.offset_right = -146
+	hop_btn.offset_top = -232
+	hop_btn.offset_bottom = -174
 	hop_btn.visible = false
 	hop_btn.button_down.connect(_on_hop_pressed)
 	add_child(hop_btn)
+
+	flip_car_btn = _make_action_button("FLIP / FIX", Color(0.24, 0.25, 0.28))
+	flip_car_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	flip_car_btn.offset_left = -244
+	flip_car_btn.offset_right = -146
+	flip_car_btn.offset_top = -294
+	flip_car_btn.offset_bottom = -244
+	flip_car_btn.add_theme_font_size_override("font_size", 13)
+	flip_car_btn.visible = false
+	flip_car_btn.button_down.connect(_on_flip_car_pressed)
+	add_child(flip_car_btn)
 
 func _make_action_button(label_text: String, base_col: Color) -> Button:
 	var btn := Button.new()
 	btn.text = label_text
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.process_mode = Node.PROCESS_MODE_ALWAYS
-	btn.add_theme_font_size_override("font_size", 18)
-	btn.add_theme_color_override("font_color", Color.WHITE)
+	btn.add_theme_font_size_override("font_size", 15)
+	btn.add_theme_color_override("font_color", Color(0.96, 0.96, 0.94))
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = base_col
-	normal.border_color = Color(1, 1, 1, 0.85)
-	normal.set_border_width_all(2)
-	normal.set_corner_radius_all(14)
+	normal.border_color = Color(0.42, 0.43, 0.46, 0.9)
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(6)
 	var pressed := normal.duplicate() as StyleBoxFlat
 	pressed.bg_color = base_col.darkened(0.25)
 	btn.add_theme_stylebox_override("normal", normal)
@@ -374,6 +416,8 @@ func _process(delta: float):
 	grapple_btn.visible = on_foot_vis
 	nitro_btn.visible = driving
 	hop_btn.visible = driving
+	if is_instance_valid(flip_car_btn):
+		flip_car_btn.visible = driving
 	if not driving:
 		is_nitro_held = false
 	else:
@@ -390,18 +434,18 @@ func _process(delta: float):
 	var can_slam: bool = on_foot_vis and (not player.is_on_floor()) and (not is_grappling) and slam_cooldown <= 0.0
 	if dash_cooldown > 0.0 and not can_slam:
 		dash_cooldown -= delta
-		dash_btn.text = "💨 %.1fs" % maxf(dash_cooldown, 0.0)
+		dash_btn.text = "DASH %.1fs" % maxf(dash_cooldown, 0.0)
 	else:
 		if dash_cooldown > 0.0:
 			dash_cooldown = maxf(dash_cooldown - delta, 0.0)
-		dash_btn.text = "☄️ SLAM!" if can_slam else "💨 DASH"
+		dash_btn.text = "SLAM" if can_slam else "DASH"
 
 	if is_grappling:
-		grapple_btn.text = "🚀 RELEASE"
+		grapple_btn.text = "RELEASE"
 	elif grapple_cooldown > 0.0:
-		grapple_btn.text = "🪝 %.1fs" % grapple_cooldown
+		grapple_btn.text = "%.1fs" % grapple_cooldown
 	else:
-		grapple_btn.text = "🪝 GRAPPLE"
+		grapple_btn.text = "GRAPPLE"
 
 	# Spin & manage Stunt Ring + Chaos Crate
 	if is_instance_valid(active_ring):
@@ -429,7 +473,7 @@ func _process(delta: float):
 	else:
 		nitro_fuel = minf(nitro_fuel + delta * 0.22, 1.0)
 	if driving:
-		nitro_btn.text = "🔥 NITRO %d%%" % int(nitro_fuel * 100.0) if not is_overdrive else "⚡ INF NITRO"
+		nitro_btn.text = "NITRO %d%%" % int(nitro_fuel * 100.0) if not is_overdrive else "NITRO MAX"
 
 	# Mini-challenge lifecycle
 	if challenge_type != "":
@@ -1240,3 +1284,34 @@ func spawn_barrel_rain():
 		var tw := barrel.create_tween()
 		tw.tween_property(barrel, "global_position:y", ground_y, 0.55 + float(i) * 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	show_popup("☄️ BARREL RAIN INCOMING! SHOOT ONE!", Color(1.0, 0.35, 0.1))
+
+func _exit_tree():
+	if slowmo_active:
+		Engine.time_scale = 1.0
+
+func add_cash(amount: int):
+	cash = maxi(0, cash + amount)
+	if is_instance_valid(cash_label):
+		cash_label.text = "$%d" % cash
+
+func toggle_slowmo():
+	slowmo_active = not slowmo_active
+	Engine.time_scale = 0.35 if slowmo_active else 1.0
+	if is_instance_valid(slowmo_btn):
+		slowmo_btn.text = "SLOW-MO ON" if slowmo_active else "SLOW-MO"
+	show_popup("Bullet Time ON" if slowmo_active else "Normal Speed", Color(0.92, 0.86, 0.48))
+
+func _on_flip_car_pressed():
+	if not is_instance_valid(player):
+		return
+	var cur_c = player.get("current_car")
+	if is_instance_valid(cur_c) and cur_c is Node3D:
+		var car: Node3D = cur_c as Node3D
+		car.rotation_degrees.x = 0.0
+		car.rotation_degrees.z = 0.0
+		car.global_position.y += 1.4
+		if "velocity" in car:
+			car.set("velocity", Vector3.ZERO)
+		if "health" in car and "max_health" in car:
+			car.set("health", car.get("max_health"))
+		show_popup("Vehicle uprighted and repaired", Color(0.84, 0.94, 0.86))
