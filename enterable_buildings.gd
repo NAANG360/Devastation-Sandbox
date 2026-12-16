@@ -377,20 +377,24 @@ func open_shop(shop_type: String):
 
 	if shop_type == "wacdonalds":
 		shop_title.text = "🍔 WACDONALD'S MENU"
-		shop_dialogue.text = "Wac-Bro: "Welcome homie! Everything's fresh off the grill (ignore the broken ice cream machine).""
+		shop_dialogue.text = "Wac-Bro: 'Welcome homie! Everything is fresh off the grill (ignore the broken ice cream machine).'"
 		_add_shop_btn("🍔 Double WacBurger — Full HP + 25% Overdrive", Color(0.95, 0.45, 0.1), func():
 			if is_instance_valid(p) and "current_health" in p: p.current_health = p.max_health
-			if is_instance_valid(fun): fun.overdrive_charge = minf(fun.overdrive_charge + 25.0, 100.0); fun.show_popup("🍔 YUM! FULL HEALTH!", Color(0.3, 1.0, 0.45))
+			if is_instance_valid(fun):
+				fun.overdrive_charge = minf(fun.overdrive_charge + 25.0, 100.0)
+				fun.show_popup("🍔 YUM! FULL HEALTH!", Color(0.3, 1.0, 0.45))
 		)
 		_add_shop_btn("🍟 Mega Masala Fries — 20s Super Jump!", Color(0.95, 0.72, 0.1), func():
-			if is_instance_valid(fun): fun.super_jump_timer = 20.0; fun.show_popup("🍟 SPICY FRIES! SUPER JUMP 20s!", Color(1.0, 0.85, 0.2))
+			if is_instance_valid(fun):
+				fun.super_jump_timer = 20.0
+				fun.show_popup("🍟 SPICY FRIES! SUPER JUMP 20s!", Color(1.0, 0.85, 0.2))
 		)
 		_add_shop_btn("🍗 Golden WacNuggets — INSTANT OVERDRIVE!", Color(0.95, 0.22, 0.2), func():
 			if is_instance_valid(fun): fun.activate_overdrive()
 		)
 	elif shop_type == "gunstore":
 		shop_title.text = "🔫 DUDE AMMO — GUN STORE"
-		shop_dialogue.text = "Sarge: "Pick any of our 13 everyday guns and customize your Circular Weapon Wheel!""
+		shop_dialogue.text = "Sarge: 'Pick any of our 13 everyday guns and customize your Circular Weapon Wheel!'"
 		_add_shop_btn("🔄 OPEN FULL 13-GUN LOADOUT SWAPPER", Color(0.15, 0.65, 0.95), func():
 			close_shop()
 			if is_instance_valid(p):
@@ -412,12 +416,16 @@ func open_shop(shop_type: String):
 		)
 	else:
 		shop_title.text = "🛒 DUDE 24/7 MART"
-		shop_dialogue.text = "Ramesh: "Namaste homie! Grab armor or chaos snacks!""
+		shop_dialogue.text = "Ramesh: 'Namaste homie! Grab armor or chaos snacks!'"
 		_add_shop_btn("🛡️ Heavy Body Armor — 20s Invincibility!", Color(0.18, 0.75, 0.95), func():
-			if is_instance_valid(fun): fun.invincible_timer = 20.0; fun.show_popup("🛡️ INVINCIBLE ARMOR (20s)!", Color(0.3, 0.9, 1.0))
+			if is_instance_valid(fun):
+				fun.invincible_timer = 20.0
+				fun.show_popup("🛡️ INVINCIBLE ARMOR (20s)!", Color(0.3, 0.9, 1.0))
 		)
 		_add_shop_btn("⚡ Chaos Energy Drink — Full Nitro + Overdrive!", Color(0.2, 0.85, 0.4), func():
-			if is_instance_valid(fun): fun.nitro_fuel = 1.0; fun.activate_overdrive()
+			if is_instance_valid(fun):
+				fun.nitro_fuel = 1.0
+				fun.activate_overdrive()
 		)
 		_add_shop_btn("🕶️ Fake Mustache — Clear All Wanted Stars!", Color(0.55, 0.35, 0.9), func():
 			if is_instance_valid(p): p.rpc("rpc_clear_stars")
