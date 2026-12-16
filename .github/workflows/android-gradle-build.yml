@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: android-gradle-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   android-debug:
@@ -23,6 +23,8 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      GODOT_VERSION: 4.7.1
+      GODOT_CACHE_DIR: /home/runner/.cache/godot-ci/4.7.1
     steps:
       - name: Checkout project and Git LFS assets
         uses: actions/checkout@v4
@@ -35,70 +37,89 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
+      - name: Restore Godot 4.7.1 editor and export templates cache
+        id: cache-godot-toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/.cache/godot-ci/4.7.1
+            ~/.local/share/godot/export_templates/4.7.1.stable
+          key: godot-toolchain-4.7.1-${{ runner.os }}-v1
+
+      - name: Restore Godot .godot import cache
+        uses: actions/cache@v4
+        with:
+          path: .godot
+          key: godot-import-4.7.1-${{ runner.os }}-${{ hashFiles('**/*.import', 'project.godot', 'export_presets.cfg') }}
+          restore-keys: |
+            godot-import-4.7.1-${{ runner.os }}-
+
+      - name: Install missing Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
           test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0" \
-            "ndk;27.2.12479018"
+          MISSING=()
+          [ -d "$ANDROID_HOME/platform-tools" ] || MISSING+=("platform-tools")
+          [ -d "$ANDROID_HOME/platforms/android-35" ] || MISSING+=("platforms;android-35")
+          [ -d "$ANDROID_HOME/build-tools/35.0.0" ] || MISSING+=("build-tools;35.0.0")
+          [ -d "$ANDROID_HOME/ndk/27.2.12479018" ] || MISSING+=("ndk;27.2.12479018")
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+            "$SDKMANAGER" --install "${MISSING[@]}"
+          else
+            echo "All required Android SDK packages already installed."
+          fi
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Download Godot 4.7.1 editor
+      - name: Install Godot 4.7.1 editor and templates (if cache miss)
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/godot/bin" "$HOME/.local/share/godot/export_templates/4.7.1.stable"
-          curl -fL --retry 3 \
-            "https://github.com/godotengine/godot/releases/download/4.7.1-stable/Godot_v4.7.1-stable_linux.x86_64.zip" \
-            -o "$RUNNER_TEMP/godot/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot/godot.zip" -d "$RUNNER_TEMP/godot/bin"
-          GODOT_BIN="$(find "$RUNNER_TEMP/godot/bin" -maxdepth 1 -type f -iname 'Godot*' | head -n 1)"
+          mkdir -p "$GODOT_CACHE_DIR/bin" "$HOME/.local/share/godot/export_templates/4.7.1.stable"
+
+          GODOT_BIN="$(find "$GODOT_CACHE_DIR/bin" -maxdepth 1 -type f -iname 'Godot*' | head -n 1 || true)"
+          if [ -z "$GODOT_BIN" ]; then
+            curl -fL --retry 3               "https://github.com/godotengine/godot/releases/download/4.7.1-stable/Godot_v4.7.1-stable_linux.x86_64.zip"               -o "$RUNNER_TEMP/godot.zip"
+            unzip -q -o "$RUNNER_TEMP/godot.zip" -d "$GODOT_CACHE_DIR/bin"
+            rm -f "$RUNNER_TEMP/godot.zip"
+            GODOT_BIN="$(find "$GODOT_CACHE_DIR/bin" -maxdepth 1 -type f -iname 'Godot*' | head -n 1)"
+          fi
           test -n "$GODOT_BIN"
           chmod +x "$GODOT_BIN"
           echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
           "$GODOT_BIN" --headless --version
 
-      - name: Download and install matching Godot templates
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl -fL --retry 3 \
-            "https://github.com/godotengine/godot/releases/download/4.7.1-stable/Godot_v4.7.1-stable_export_templates.tpz" \
-            -o "$RUNNER_TEMP/godot/templates.tpz"
-          mkdir -p "$RUNNER_TEMP/godot/templates" "$HOME/.local/share/godot/export_templates/4.7.1.stable"
-          unzip -q "$RUNNER_TEMP/godot/templates.tpz" -d "$RUNNER_TEMP/godot/templates"
-          test -d "$RUNNER_TEMP/godot/templates/templates"
-          cp -a "$RUNNER_TEMP/godot/templates/templates/." "$HOME/.local/share/godot/export_templates/4.7.1.stable/"
-          # This preset explicitly enables gradle_build/use_gradle_build=true.
-          # Godot's Android Gradle export requires the android_source.zip project
-          # template installed into the project at android/build; export templates
-          # alone are not sufficient.
-          SOURCE_TEMPLATE="$(find "$RUNNER_TEMP/godot/templates" -type f -name 'android_source.zip' -print -quit)"
-          test -n "$SOURCE_TEMPLATE"
+          if [ ! -f "$GODOT_CACHE_DIR/android_source.zip" ] || [ ! -f "$HOME/.local/share/godot/export_templates/4.7.1.stable/android_debug.apk" ]; then
+            curl -fL --retry 3               "https://github.com/godotengine/godot/releases/download/4.7.1-stable/Godot_v4.7.1-stable_export_templates.tpz"               -o "$RUNNER_TEMP/templates.tpz"
+            mkdir -p "$RUNNER_TEMP/templates"
+            unzip -q -o "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/templates"
+            test -d "$RUNNER_TEMP/templates/templates"
+            cp -a "$RUNNER_TEMP/templates/templates/." "$HOME/.local/share/godot/export_templates/4.7.1.stable/"
+            SOURCE_TEMPLATE="$(find "$RUNNER_TEMP/templates" -type f -name 'android_source.zip' -print -quit)"
+            test -n "$SOURCE_TEMPLATE"
+            cp -f "$SOURCE_TEMPLATE" "$GODOT_CACHE_DIR/android_source.zip"
+            rm -rf "$RUNNER_TEMP/templates" "$RUNNER_TEMP/templates.tpz"
+          fi
+
           mkdir -p android/build
-          unzip -q -o "$SOURCE_TEMPLATE" -d android/build
+          unzip -q -o "$GODOT_CACHE_DIR/android_source.zip" -d android/build
           test -f android/build/gradlew
           chmod +x android/build/gradlew
-          echo "Installed Gradle template from $SOURCE_TEMPLATE"
-          find android/build -maxdepth 2 -type f | head -n 30
 
-      - name: Cache Gradle dependencies
+      - name: Restore Gradle and Android build caches
         uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('export_presets.cfg', 'project.godot', 'android/build/**') }}
+            android/build/.gradle
+          key: gradle-4.7.1-${{ runner.os }}-${{ hashFiles('export_presets.cfg', 'project.godot', 'android/build/build.gradle', 'android/build/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            gradle-${{ runner.os }}-
+            gradle-4.7.1-${{ runner.os }}-
 
-      - name: Validate project and import assets
+      - name: Validate project and import changed assets
         shell: bash
         run: |
           set -euo pipefail
@@ -113,12 +134,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          "$GODOT_BIN" --headless --path "$GITHUB_WORKSPACE" \
-            --export-debug "Devastation Sandbox" \
-            "artifacts/DevastationSandbox-v0.70.0-debug.apk"
+          "$GODOT_BIN" --headless --path "$GITHUB_WORKSPACE"             --export-debug "Devastation Sandbox"             "artifacts/DevastationSandbox-v0.70.0-debug.apk"
           test -s artifacts/DevastationSandbox-v0.70.0-debug.apk
           file artifacts/DevastationSandbox-v0.70.0-debug.apk
-          unzip -t artifacts/DevastationSandbox-v0.70.0-debug.apk
+          unzip -l artifacts/DevastationSandbox-v0.70.0-debug.apk | grep -q "AndroidManifest.xml"
 
       - name: Upload APK artifact
         if: success()
@@ -129,8 +148,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload build diagnostics
-        if: always()
+      - name: Upload build diagnostics (on failure only)
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: godot-android-gradle-diagnostics
