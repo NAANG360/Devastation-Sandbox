@@ -19,53 +19,49 @@ func _wait_frames(count: int) -> void:
 		await process_frame
 
 func _apply_vibrant_visuals(world: Node) -> void:
-	# Override mobile downscaling so screenshots are crisp native 1080p
+	# Native 1080p capture without mobile downscaling
 	root.scaling_3d_scale = 1.0
 	root.msaa_3d = Viewport.MSAA_4X
 
-	# Re-trigger DirectionalLight3D sunny vibrant preset
+	# Balanced daylight tuned for gl_compatibility (prevents LDR whiteout/snow blowout)
 	var sun := world.find_child("DirectionalLight3D", true, false)
-	if is_instance_valid(sun):
-		if sun.has_method("_apply_mode"):
-			sun.call("_apply_mode", 0, true)
-		if sun is DirectionalLight3D:
-			var dl := sun as DirectionalLight3D
-			dl.rotation_degrees.x = -52.0
-			dl.light_color = Color(1.0, 0.96, 0.86)
-			dl.light_energy = 1.55
-			dl.shadow_enabled = true
+	if is_instance_valid(sun) and sun is DirectionalLight3D:
+		var dl := sun as DirectionalLight3D
+		# Stop DirectionalLight3D script from re-applying overexposed mobile values during capture
+		dl.set_process(false)
+		dl.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
+		dl.light_color = Color(1.0, 0.96, 0.88)
+		dl.light_energy = 0.95
+		dl.shadow_enabled = true
+		dl.shadow_blur = 1.2
 
-	# Explicitly enforce vibrant WorldEnvironment post-processing filters
 	var we := world.find_child("WorldEnvironment", true, false) as WorldEnvironment
 	if is_instance_valid(we) and we.environment != null:
 		var env := we.environment
+		# Disable LDR bloom & heavy fog (both wash gl_compatibility software renders to white)
+		env.glow_enabled = false
+		env.fog_enabled = false
+		env.volumetric_fog_enabled = false
+		# Clean Filmic tonemap + vibrant color saturation without overexposure
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.tonemap_exposure = 0.90
 		env.adjustment_enabled = true
-		env.adjustment_brightness = 1.08
-		env.adjustment_contrast = 1.12
-		env.adjustment_saturation = 1.44
-		env.glow_enabled = true
-		env.glow_intensity = 0.45
-		env.glow_bloom = 0.14
-		env.tonemap_mode = Environment.TONE_MAPPER_ACES
-		env.tonemap_exposure = 1.08
+		env.adjustment_brightness = 0.98
+		env.adjustment_contrast = 1.10
+		env.adjustment_saturation = 1.32
+		# Moderate cool-blue sky ambient so shadows keep color and highlights stay crisp
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = Color(0.84, 0.92, 1.0)
-		env.ambient_light_energy = 1.2
-		env.background_energy_multiplier = 1.12
-		env.fog_enabled = true
-		env.fog_mode = Environment.FOG_MODE_DEPTH
-		env.fog_density = 0.22
-		env.fog_depth_begin = 160.0
-		env.fog_depth_end = 420.0
-		env.fog_light_color = Color(0.58, 0.85, 1.0)
-		env.fog_light_energy = 1.05
+		env.ambient_light_color = Color(0.56, 0.68, 0.86)
+		env.ambient_light_energy = 0.42
+		env.background_energy_multiplier = 0.95
 		if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
 			var sky := env.sky.sky_material as ProceduralSkyMaterial
-			sky.sky_top_color = Color(0.14, 0.56, 0.96)
-			sky.sky_horizon_color = Color(0.62, 0.88, 1.0)
-			sky.ground_horizon_color = Color(0.58, 0.84, 0.95)
-			sky.ground_bottom_color = Color(0.32, 0.56, 0.36)
-			sky.sky_energy_multiplier = 1.18
+			sky.sky_top_color = Color(0.12, 0.44, 0.88)
+			sky.sky_horizon_color = Color(0.48, 0.76, 0.96)
+			sky.ground_horizon_color = Color(0.42, 0.64, 0.78)
+			sky.ground_bottom_color = Color(0.22, 0.36, 0.24)
+			sky.sky_energy_multiplier = 0.95
+			sky.ground_energy_multiplier = 0.85
 
 	# Disable distance culling so the full city skyline renders cleanly
 	var map_opt := world.find_child("MapOptimizer", true, false)
@@ -95,7 +91,6 @@ func _compute_city_aabb(city: Node) -> AABB:
 				continue
 			var local_aabb := mi.mesh.get_aabb()
 			var world_aabb := mi.global_transform * local_aabb
-			# Skip huge ground planes or far-away props (> 600m) so center stays on buildings
 			if world_aabb.size.length() > 500.0 or world_aabb.get_center().length() > 600.0:
 				continue
 			if not has_box:
@@ -132,9 +127,25 @@ func _save_rgb_png(img: Image, rel_path: String, target_w: int = 0, target_h: in
 		bg.blend_rect(img, Rect2i(0, 0, img.get_width(), img.get_height()), Vector2i.ZERO)
 		bg.convert(Image.FORMAT_RGB8)
 		img = bg
+	# Sample brightness & whiteout check so CI logs confirm balanced exposure
+	var w := img.get_width()
+	var h := img.get_height()
+	var luma_sum := 0.0
+	var white_cnt := 0
+	var samples := 0
+	for sy in range(0, h, maxi(1, h / 16)):
+		for sx in range(0, w, maxi(1, w / 16)):
+			var c := img.get_pixel(sx, sy)
+			var luma := 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+			luma_sum += luma
+			if c.r > 0.96 and c.g > 0.96 and c.b > 0.96:
+				white_cnt += 1
+			samples += 1
+	var avg_luma := luma_sum / maxf(1.0, float(samples))
+	var white_pct := 100.0 * float(white_cnt) / maxf(1.0, float(samples))
 	var abs_path := ProjectSettings.globalize_path("res://" + OUT_DIR + "/" + rel_path)
 	var err := img.save_png(abs_path)
-	print("[StoreAssets] Saved ", abs_path, " (", img.get_width(), "x", img.get_height(), ") err=", err)
+	print("[StoreAssets] Saved ", rel_path, " (", w, "x", h, ") err=", err, " avg_luma=", snappedf(avg_luma, 0.01), " white_pct=", snappedf(white_pct, 0.1), "%")
 
 func _export_icon() -> void:
 	var icon_setting: String = str(ProjectSettings.get_setting("application/config/icon", "res://icon.svg"))
@@ -175,7 +186,6 @@ func _run_capture() -> void:
 	_hide_all_ui(root)
 	await _wait_frames(10)
 
-	# Compute real city AABB so skyline & aerial cameras ALWAYS aim directly at the city
 	var city := world.find_child("maincity", true, false)
 	var city_aabb := _compute_city_aabb(city) if is_instance_valid(city) else AABB(Vector3(-40.0, 0.0, -180.0), Vector3(80.0, 30.0, 120.0))
 	var city_center := city_aabb.get_center()
