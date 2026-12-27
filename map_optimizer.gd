@@ -7,7 +7,7 @@ extends Node
 
 var protected_ground: Node 
 
-const FLOOR_KEYWORDS := ["ground", "floor", "terrain", "road", "street", "pavement", "asphalt", "base"] 
+const FLOOR_KEYWORDS := ["ground", "floor", "terrain", "road", "street", "pavement", "asphalt", "base", "grass", "park", "lawn", "field", "green", "sidewalk", "curb", "plaza", "lot", "island", "earth", "dirt", "sand", "path", "lane", "crosswalk", "intersection"]
 
 func _ready(): 
 	if not city_map: 
@@ -87,7 +87,7 @@ func _is_critical_floor(geometry: GeometryInstance3D) -> bool:
 	if mesh_inst != null and mesh_inst.mesh != null: 
 		# FIX: Explicitly typed as AABB to satisfy the compiler
 		var aabb: AABB = mesh_inst.mesh.get_aabb() 
-		return aabb.size.y < 2.0 and aabb.size.x > 50.0 and aabb.size.z > 50.0 
+		return aabb.size.y < 3.0 and (aabb.size.x > 14.0 or aabb.size.z > 14.0)
 		
 	return false 
 

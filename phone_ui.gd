@@ -87,7 +87,7 @@ func _build_uniform_phone() -> void:
 	phone_frame.offset_top = -(PHONE_H + 22.0)
 	phone_frame.offset_bottom = -22.0
 	phone_frame.clip_contents = true
-	phone_frame.add_theme_stylebox_override("panel", _make_style(Color(0.08, 0.09, 0.13, 0.97), 28, Color(0.55, 0.34, 0.98, 0.9), 3))
+	phone_frame.add_theme_stylebox_override("panel", _make_style(Color(0.09, 0.10, 0.11, 0.97), 10, Color(0.24, 0.26, 0.29, 1.0), 2))
 	add_child(phone_frame)
 
 	var root_vbox := VBoxContainer.new()
@@ -131,11 +131,11 @@ func _build_uniform_phone() -> void:
 	app_grid.add_theme_constant_override("v_separation", 14)
 	home_screen.add_child(app_grid)
 
-	_add_app_tile(app_grid, "Dialer", Color(0.14, 0.62, 0.28), _open_dialer)
-	_add_app_tile(app_grid, "Garage", Color(0.18, 0.42, 0.92), _open_garage)
-	_add_app_tile(app_grid, "Paint", Color(0.74, 0.22, 0.86), _open_color_app)
-	_add_app_tile(app_grid, "Missions", Color(0.92, 0.68, 0.08), _start_phone_mission)
-	_add_app_tile(app_grid, "Mods", Color(0.92, 0.36, 0.14), _open_mods_app)
+	_add_app_tile(app_grid, "Dialer", Color(0.16, 0.19, 0.22), _open_dialer)
+	_add_app_tile(app_grid, "Garage", Color(0.16, 0.19, 0.22), _open_garage)
+	_add_app_tile(app_grid, "Paint", Color(0.16, 0.19, 0.22), _open_color_app)
+	_add_app_tile(app_grid, "Missions", Color(0.16, 0.19, 0.22), _start_phone_mission)
+	_add_app_tile(app_grid, "Mods", Color(0.22, 0.24, 0.27), _open_mods_app)
 
 	# --- 2. DIALER SCREEN ---
 	dialer_screen = VBoxContainer.new()
@@ -289,7 +289,7 @@ func _add_app_tile(grid: GridContainer, title: String, col: Color, cb: Callable)
 	btn.custom_minimum_size = Vector2(102, 92)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.add_theme_font_size_override("font_size", 16)
-	btn.add_theme_stylebox_override("normal", _make_style(col, 18))
+	btn.add_theme_stylebox_override("normal", _make_style(col, 6, Color(0.28, 0.30, 0.34), 1))
 	btn.add_theme_stylebox_override("hover", _make_style(col.lightened(0.15), 18))
 	btn.pressed.connect(cb)
 	grid.add_child(btn)

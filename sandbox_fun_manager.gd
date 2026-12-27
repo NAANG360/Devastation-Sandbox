@@ -364,6 +364,20 @@ func _build_ui():
 	flip_car_btn.button_down.connect(_on_flip_car_pressed)
 	add_child(flip_car_btn)
 
+	# Clean HUD: hide post-ragdoll extra buttons & overlapping AI panels so player's own icons stay clear
+	top_box.visible = false
+	challenge_panel.visible = false
+	overdrive_btn.visible = false
+	powerup_label.visible = false
+	cash_label.visible = false
+	slowmo_btn.visible = false
+	grapple_btn.visible = false
+	slap_btn.visible = false
+	dash_btn.visible = false
+	nitro_btn.visible = false
+	hop_btn.visible = false
+	flip_car_btn.visible = false
+
 func _make_action_button(label_text: String, base_col: Color) -> Button:
 	var btn := Button.new()
 	btn.text = label_text
@@ -407,7 +421,7 @@ func _process(delta: float):
 			show_popup("OVERDRIVE ENDED", Color(0.8, 0.8, 0.8))
 	else:
 		overdrive_bar.value = overdrive_charge
-		overdrive_btn.visible = (overdrive_charge >= 100.0)
+		overdrive_btn.visible = false
 
 	# Power-up & safety timers
 	if super_jump_timer > 0.0:
@@ -670,7 +684,7 @@ func _start_next_challenge():
 	challenge_goal = float(ch["goal"])
 	challenge_progress = 0.0
 	challenge_timer = float(ch["time"])
-	challenge_panel.visible = true
+	challenge_panel.visible = false
 	_update_challenge_label()
 
 func _update_challenge_label():
@@ -933,6 +947,31 @@ func _update_powerup_label():
 	powerup_label.text = "  ".join(tags)
 
 # --- GRAPPLING HOOK ---
+func trigger_grapple_weapon(origin: Vector3, dir: Vector3) -> void:
+	if not is_instance_valid(player):
+		return
+	if is_grappling:
+		_stop_grapple(true)
+		return
+	if grapple_cooldown > 0.0:
+		return
+	var space_state: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	if not space_state:
+		return
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir.normalized() * 75.0)
+	q.exclude = [player.get_rid()]
+	var hit: Dictionary = space_state.intersect_ray(q)
+	if not hit or not hit.has("position"):
+		show_popup("NO GRAPPLE SURFACE", Color(0.85, 0.85, 0.85))
+		return
+	grapple_target = hit["position"] as Vector3
+	is_grappling = true
+	grapple_timer = 2.4
+	grapple_cooldown = 0.85
+	grant_fall_safety(4.0)
+	_ensure_grapple_beam()
+	trigger_shake(0.06, 0.08)
+
 func _on_grapple_pressed():
 	if not is_instance_valid(player):
 		return

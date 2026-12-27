@@ -185,19 +185,17 @@ func _on_settings(): if settings_panel: settings_panel.visible = !settings_panel
 func _init_account_session() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	# Use the session already authenticated by LoginScreen.tscn (no duplicate overlay!)
 	var acct := AccountSecurity.load_and_verify_account()
-	if not acct.get("found", false):
-		AccountSecurity.build_first_login_overlay(self, func(uname: String, is_own: bool, is_adm: bool, pw: int):
-			_apply_local_account(uname, is_own, is_adm, pw)
+	if acct.get("found", false):
+		_apply_local_account(
+			str(acct.get("username", GlobalData.username)),
+			bool(acct.get("is_owner", GlobalData.is_owner)),
+			bool(acct.get("is_admin", GlobalData.is_admin)),
+			int(acct.get("power_level", GlobalData.power_level))
 		)
 	else:
-		_apply_local_account(
-			str(acct.get("username", "Guest")),
-			bool(acct.get("is_owner", false)),
-			bool(acct.get("is_admin", false)),
-			int(acct.get("power_level", 0))
-		)
-	_add_switch_account_button()
+		_apply_local_account(GlobalData.username, GlobalData.is_owner, GlobalData.is_admin, GlobalData.power_level)
 
 func _apply_local_account(uname: String, is_own: bool, is_adm: bool, pw: int) -> void:
 	GlobalData.username = uname
@@ -318,7 +316,6 @@ func _process(delta):
 			if start_btn: start_btn.text = "Start Game"
 
 	if is_instance_valid(sun):
-		sun.rotation_degrees.x -= delta * 2.0 
 		if sun.rotation_degrees.x < -180 or sun.rotation_degrees.x > 0:
 			if night_audio: night_audio.volume_db = lerp(night_audio.volume_db, 0.0, delta * 2.0)
 		else:

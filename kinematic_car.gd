@@ -1,9 +1,9 @@
 extends CharacterBody3D
 
-@export var top_speed: float = 33.0
-@export var acceleration: float = 13.0
+@export var top_speed: float = 19.5
+@export var acceleration: float = 6.0
 @export var braking: float = 22.0
-@export var steering_speed: float = 1.65
+@export var steering_speed: float = 1.15
 @export var drift_grip: float = 4.6 
 @export var model_faces_backwards: bool = false
 
@@ -158,8 +158,9 @@ func _physics_process(delta):
 		else: 
 			current_forward_speed = move_toward(current_forward_speed, 0.0, braking * delta)
 
-		var target_steering = steer * steering_speed
-		current_steering = lerp(current_steering, target_steering, 3.0 * delta)
+		var speed_gate: float = clampf((visual_speed - 1.2) / 5.5, 0.0, 1.0)
+		var target_steering = steer * steering_speed * speed_gate
+		current_steering = lerp(current_steering, target_steering, 2.1 * delta)
 
 		if engine_sound:
 			if not engine_sound.playing: engine_sound.play()
@@ -167,7 +168,7 @@ func _physics_process(delta):
 			if gas != 0: target_pitch += 0.8
 			engine_sound.pitch_scale = clamp(lerp(engine_sound.pitch_scale, target_pitch, 8.0 * delta), 1.0, 3.5)
 		
-		if visual_speed > 1.0:
+		if visual_speed > 1.2:
 			var direction_flip = 1.0 if current_forward_speed > 0 else -1.0
 			rotation.y += current_steering * delta * direction_flip
 			

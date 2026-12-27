@@ -1288,6 +1288,7 @@ func _btn_attack():
 	elif current_weapon == "Impulse": await get_tree().create_timer(0.55).timeout
 	elif current_weapon == "Flamethrower": await get_tree().create_timer(0.18).timeout
 	elif current_weapon == "C4": await get_tree().create_timer(0.45).timeout
+	elif current_weapon == "Grapple": await get_tree().create_timer(0.35).timeout
 	can_attack = true
 
 @rpc("any_peer", "call_local")
@@ -1433,6 +1434,10 @@ func rpc_perform_attack(w_name: String, origin: Vector3, dir: Vector3):
 		ftw.tween_property(fmat, "albedo_color:a", 0.0, 0.3)
 		ftw.chain().tween_callback(fb.queue_free)
 		_rpc_hitscan(origin, dir, 14.0, 75.0, 0.06)
+
+	elif w_name == "Grapple":
+		if is_multiplayer_authority() and is_instance_valid(fun_manager) and fun_manager.has_method("trigger_grapple_weapon"):
+			fun_manager.trigger_grapple_weapon(origin, dir)
 
 	elif w_name == "RPG":
 		if gun_sound: gun_sound.play()

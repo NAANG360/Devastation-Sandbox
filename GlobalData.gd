@@ -449,7 +449,7 @@ func apply_mobile_optimizations():
 	Engine.max_fps = 256
 
 	# Render 3D viewport at 65% resolution
-	vp.scaling_3d_scale = 0.65
+	vp.scaling_3d_scale = 0.90 if (OS.has_feature("mobile") or OS.has_feature("android")) else 1.0
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 
 	# Disable heavy anti-aliasing

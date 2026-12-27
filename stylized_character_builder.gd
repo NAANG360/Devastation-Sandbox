@@ -321,7 +321,7 @@ static func animate_rig(rig: Node3D, mode: String, t: float, delta: float) -> vo
 		if leg_l: leg_l.rotation.x = lerpf(leg_l.rotation.x, s * amp, k)
 		if leg_r: leg_r.rotation.x = lerpf(leg_r.rotation.x, -s * amp, k)
 	elif mode == "DANCE":
-		var s: float = sin(t * 9.0)
+		var s: float = sin(t * 5.2)
 		body_pivot.position.y = lerpf(body_pivot.position.y, absf(s) * 0.22, k)
 		if torso: torso.rotation.z = s * 0.22
 		if arm_l:

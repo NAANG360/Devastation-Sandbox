@@ -14,11 +14,12 @@ const WEAPON_DB := {
 	"Plasma":       {"cat": "Energy",    "dmg": "65",   "rate": "Fast",   "desc": "Precision energy bolt"},
 	"Impulse":      {"cat": "Gadget",    "dmg": "25",   "rate": "Medium", "desc": "Launches targets away"},
 	"Flamethrower": {"cat": "Special",   "dmg": "35",   "rate": "Stream", "desc": "Close-range fire jet"},
-	"C4":           {"cat": "Explosive", "dmg": "200",  "rate": "Remote", "desc": "Remote sticky charge"}
+	"C4":           {"cat": "Explosive", "dmg": "200",  "rate": "Remote", "desc": "Remote sticky charge"},
+	"Grapple":      {"cat": "Gadget",    "dmg": "0",    "rate": "Fast",   "desc": "Grappling hook launcher"}
 }
 
 var player: CharacterBody3D = null
-var slots: Array[String] = ["Fists", "Pistol", "SMG", "Shotgun", "Rifle", "Sniper", "RPG", "C4"]
+var slots: Array[String] = ["Fists", "Pistol", "SMG", "Shotgun", "Rifle", "Sniper", "RPG", "Grapple"]
 var selected_slot: int = 0
 var is_open: bool = false
 var swap_mode: bool = false

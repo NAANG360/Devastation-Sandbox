@@ -32,28 +32,10 @@ func _ready():
 	
 	call_deferred("_build_world_physics")
 
-func _process(delta): 
-	tick += delta 
-	if tick > 0.5: 
-		tick = 0.0 
-		 
-		var active_camera = get_viewport().get_camera_3d() 
-		if not active_camera: 
-			return 
-		 
-		var target_pos = active_camera.global_position 
-		 
-		for part in city_parts: 
-			if is_instance_valid(part):
-				# THE FIX: Never hide the ground/roads so you don't fall into the void!
-				if ground_mesh != null and (part == ground_mesh or ground_mesh.is_ancestor_of(part)):
-					part.show()
-					continue
-					
-				if part.global_position.distance_to(target_pos) > render_distance: 
-					part.hide() 
-				else: 
-					part.show() 
+func _process(_delta):
+	# Disabled O(N) GDScript hide loop (was hiding grass/ground by mesh origin and hurting FPS).
+	# Distance culling is handled natively in C++ via GeometryInstance3D.visibility_range_end.
+	set_process(false)
 
 func _build_world_physics() -> void: 
 	if physics_built: return

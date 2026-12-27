@@ -2,11 +2,11 @@ class_name TrafficManager
 extends Node3D
 
 @export var city_map: Node3D
-@export var max_traffic_cars: int = 7
+@export var max_traffic_cars: int = 5
 @export var min_spawn_dist: float = 20.0
 @export var max_spawn_dist: float = 95.0
 @export var despawn_dist: float = 120.0
-@export var convert_static_cars: bool = true
+@export var convert_static_cars: bool = false
 
 const CAR_KEYWORDS: Array[String] = [
 	"car", "bus", "truck", "van", "taxi", "ambulance", "suv", "sedan",

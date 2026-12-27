@@ -1,7 +1,7 @@
 extends VehicleBody3D
 
-@export var horsepower: float = 500.0
-@export var max_steering: float = 0.4
+@export var horsepower: float = 240.0
+@export var max_steering: float = 0.34
 
 @onready var car_cam = $Camera3D
 @onready var interior_cam = $InteriorCam
@@ -111,15 +111,16 @@ func _physics_process(delta):
 		
 		var gas_input = Input.get_axis("ui_up", "ui_down")
 		var target_engine = gas_input * horsepower
-		var target_steer = Input.get_axis("ui_right", "ui_left") * max_steering
+		var speed_gate: float = clampf((current_speed - 1.0) / 5.0, 0.0, 1.0)
+		var target_steer = Input.get_axis("ui_right", "ui_left") * max_steering * speed_gate
 		
 		if engine_sound:
 			var target_pitch = 1.0 + (current_speed / 15.0) + (abs(gas_input) * 0.8)
 			target_pitch = clamp(target_pitch, 1.0, 3.0)
 			engine_sound.pitch_scale = lerp(engine_sound.pitch_scale, target_pitch, 8.0 * delta)
 		
-		engine_force = lerp(engine_force, target_engine, 5.0 * delta)
-		steering = lerp(steering, target_steer, 5.0 * delta)
+		engine_force = lerp(engine_force, target_engine, 2.4 * delta)
+		steering = lerp(steering, target_steer, 2.0 * delta)
 	else:
 		# INSTANTLY CUT POWER. LET THE PHYSICS ENGINE SLEEP.
 		engine_force = 0

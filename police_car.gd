@@ -1,6 +1,8 @@
 extends CharacterBody3D
 
-const SPEED = 25.0 
+const SPEED = 14.5
+var current_speed: float = 0.0
+var reverse_timer: float = 0.0
 var gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
 var health = 300.0
 var is_destroyed = false
@@ -52,19 +54,22 @@ func _physics_process(delta):
 		var dir = (target.global_position - global_position)
 		dir.y = 0
 		
-		if dir.length() > 0.1: 
+		if dir.length() > 0.1:
 			dir = dir.normalized()
-			
-			if is_on_wall():
-				var wall_normal = get_wall_normal()
-				dir = (dir + wall_normal * 1.5).normalized()
-				
-			var target_angle = atan2(dir.x, dir.z)
-			rotation.y = lerp_angle(rotation.y, target_angle, 6.0 * delta) 
-			
+			if is_on_wall() and reverse_timer <= 0.0:
+				reverse_timer = 1.1
 			var forward = global_transform.basis.z.normalized()
-			velocity.x = forward.x * SPEED
-			velocity.z = forward.z * SPEED
+			if reverse_timer > 0.0:
+				reverse_timer -= delta
+				current_speed = move_toward(current_speed, -5.5, 10.0 * delta)
+				rotation.y += 0.9 * delta
+			else:
+				var target_angle = atan2(dir.x, dir.z)
+				var speed_gate = clampf(absf(current_speed) / 4.5, 0.0, 1.0)
+				rotation.y = lerp_angle(rotation.y, target_angle, 2.2 * speed_gate * delta)
+				current_speed = move_toward(current_speed, SPEED, 6.5 * delta)
+			velocity.x = forward.x * current_speed
+			velocity.z = forward.z * current_speed
 		else:
 			velocity.x = 0
 			velocity.z = 0
@@ -117,9 +122,8 @@ func _shoot_at(target):
 @rpc("any_peer", "call_local")
 func rpc_draw_tracer(start_pos: Vector3, end_pos: Vector3):
 	if not get_parent() or start_pos.distance_to(end_pos) < 0.05: return
-	var flash = OmniLight3D.new()
-	flash.light_color = Color(1.0, 0.8, 0.2)
-	flash.light_energy = 5.0
+	var flash = Node3D.new()
+	pass
 	get_parent().add_child(flash)
 	flash.global_position = start_pos
 	
@@ -141,7 +145,7 @@ func rpc_draw_tracer(start_pos: Vector3, end_pos: Vector3):
 	tracer.rotate_x(deg_to_rad(90))
 	
 	var flash_tween = create_tween()
-	flash_tween.tween_property(flash, "light_energy", 0.0, 0.1)
+	flash_tween.tween_interval(0.08)
 	flash_tween.tween_callback(flash.queue_free)
 	
 	var tween = create_tween()

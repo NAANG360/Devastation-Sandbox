@@ -1,12 +1,12 @@
 class_name TrafficCar
 extends CharacterBody3D
 
-@export var cruise_speed: float = 13.5
-@export var top_speed: float = 31.0
-@export var acceleration: float = 20.0
-@export var braking: float = 26.0
-@export var steering_speed: float = 1.8
-@export var drift_grip: float = 4.6
+@export var cruise_speed: float = 8.5
+@export var top_speed: float = 18.5
+@export var acceleration: float = 6.2
+@export var braking: float = 16.0
+@export var steering_speed: float = 1.15
+@export var drift_grip: float = 5.4
 @export var model_faces_backwards: bool = false
 
 var traffic_manager: Node = null
@@ -419,9 +419,12 @@ func _process_player_driving(delta: float):
 	var dmg_pull: float = dmg_sys.steering_pull if is_instance_valid(dmg_sys) else 0.0
 	var dmg_spd_mult: float = dmg_sys.speed_penalty if is_instance_valid(dmg_sys) else 1.0
 	current_forward_speed = clampf(current_forward_speed, -top_speed * 0.45 * dmg_spd_mult, eff_top * dmg_spd_mult)
-	var spd_steer_curve: float = clampf(1.0 - (visual_speed / maxf(top_speed * 1.4, 1.0)) * 0.42, 0.52, 1.0)
-	current_steering = lerpf(current_steering, (steer + dmg_pull * 0.45) * steering_speed * spd_steer_curve, 6.0 * delta)
-	if visual_speed > 0.6:
+	# Speed-gated, effortful steering: zero turn at standstill, ramps smoothly with speed
+	var speed_gate: float = clampf((visual_speed - 1.2) / 5.5, 0.0, 1.0)
+	var high_spd_weight: float = clampf(1.0 - (visual_speed / maxf(top_speed * 1.3, 1.0)) * 0.45, 0.42, 1.0)
+	var target_steer_rate: float = (steer + dmg_pull * 0.35) * steering_speed * speed_gate * high_spd_weight
+	current_steering = lerpf(current_steering, target_steer_rate, 2.2 * delta)
+	if visual_speed > 1.2:
 		var dir_flip := 1.0 if current_forward_speed > 0.0 else -1.0
 		rotation.y += current_steering * delta * dir_flip
 	if is_instance_valid(car_visual_root):
@@ -512,7 +515,7 @@ func _process_ai_driving(delta: float):
 		if absf(angle_diff) > 0.6:
 			desired_speed = minf(desired_speed, cruise_speed * 0.55)
 		if absf(current_forward_speed) > 0.5:
-			rotation.y = lerp_angle(rotation.y, target_yaw, 4.0 * delta)
+			rotation.y = lerp_angle(rotation.y, target_yaw, 2.0 * delta)
 
 	var rate := braking if desired_speed < current_forward_speed else acceleration
 	current_forward_speed = move_toward(current_forward_speed, desired_speed, rate * delta)

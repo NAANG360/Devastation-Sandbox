@@ -4,8 +4,11 @@ extends CharacterBody3D
 
 var health: float = 240.0
 var max_health: float = 240.0
-var walk_speed: float = 3.2
-var run_speed: float = 9.5
+var walk_speed: float = 1.85
+var patrol_axis: Vector3 = Vector3.FORWARD
+var patrol_dir_sign: float = 1.0
+var patrol_half_len: float = 16.0
+var run_speed: float = 4.6
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 var state: String = "WALK"
@@ -175,10 +178,12 @@ func _physics_process(delta: float) -> void:
 			velocity.x = lerpf(velocity.x, move_dir.x * walk_speed, 7.0 * delta)
 			velocity.z = lerpf(velocity.z, move_dir.z * walk_speed, 7.0 * delta)
 			_face_direction(move_dir, delta * 8.0)
+			var horiz_spd: float = Vector2(velocity.x, velocity.z).length()
+			var step_scale: float = clampf(horiz_spd / 1.85, 0.45, 1.35)
 			if use_stylized_rig and is_instance_valid(stylized_rig):
-				StylizedCharacterBuilder.animate_rig(stylized_rig, "WALK", anim_clock, delta)
+				StylizedCharacterBuilder.animate_rig(stylized_rig, "WALK", anim_clock * step_scale, delta)
 			elif is_instance_valid(anim) and anim.has_animation(walk_anim_name):
-				anim.speed_scale = 1.0
+				anim.speed_scale = step_scale * 0.72
 				if anim.current_animation != walk_anim_name:
 					anim.play(walk_anim_name)
 
@@ -203,10 +208,11 @@ func pick_new_wander_target() -> void:
 			target_pos = traffic_manager.get_footpath_pos(current_fp_idx)
 			return
 
-	# Clean sidewalk grid fallback around start_pos
-	var ang: float = randf() * TAU
-	var r: float = randf_range(8.0, 22.0)
-	target_pos = start_pos + Vector3(cos(ang) * r, 0.0, sin(ang) * r)
+	# Strict front-and-back footpath patrol (axis-aligned, no random wandering)
+	if patrol_axis == Vector3.FORWARD and absf(start_pos.x) > 0.01:
+		patrol_axis = Vector3(1.0, 0.0, 0.0) if (int(absf(start_pos.x + start_pos.z)) % 2 == 0) else Vector3(0.0, 0.0, 1.0)
+	patrol_dir_sign = -patrol_dir_sign
+	target_pos = start_pos + patrol_axis * (patrol_half_len * patrol_dir_sign)
 
 func _find_closest_player() -> Node3D:
 	var best: Node3D = null
