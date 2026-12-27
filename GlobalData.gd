@@ -35,14 +35,33 @@ const SAVE_PATH = "user://player_save.cfg"
 # ==========================================
 # GLOBAL ADMOB REWARDED AD SYSTEM
 # ==========================================
-# Replace these with your live AdMob Ad Unit IDs once ready:
-var rewarded_id: String = "ca-app-pub-3940256099942544/5224354917"
-var interstitial_id: String = "ca-app-pub-3940256099942544/1033173712"
-var banner_id: String = "ca-app-pub-3940256099942544/6300978111"
-# Add your Android test device Advertising/Hashed IDs here:
+# Live AdMob App & Ad Unit IDs
+var admob_app_id: String = "ca-app-pub-5296582589119631~9594868697"
+var banner_id: String = "ca-app-pub-5296582589119631/6992791476"
+var interstitial_id: String = "ca-app-pub-5296582589119631/2126748960"
+var rewarded_id: String = "ca-app-pub-5296582589119631/9330809384"
+var rewarded_interstitial_id: String = "ca-app-pub-5296582589119631/4697071980"
+var native_advanced_id: String = "ca-app-pub-5296582589119631/6704646048"
+var app_open_id: String = "ca-app-pub-5296582589119631/1563642184"
+# Add your 32-char Android test device IDs here when ready:
 var test_device_ids: Array[String] = []
 var _last_action_ad_ms: int = 0
 const ACTION_AD_COOLDOWN_MS: int = 16000
+
+var interstitial_ad: InterstitialAd = null
+var _interstitial_loader: InterstitialAdLoader = null
+var _interstitial_load_cb: InterstitialAdLoadCallback = null
+var _interstitial_content_cb: FullScreenContentCallback = null
+var is_interstitial_loading: bool = false
+
+var rewarded_interstitial_ad: RewardedInterstitialAd = null
+var _rew_int_loader: RewardedInterstitialAdLoader = null
+var _rew_int_load_cb: RewardedInterstitialAdLoadCallback = null
+var _rew_int_content_cb: FullScreenContentCallback = null
+var is_rew_int_loading: bool = false
+
+var banner_view: AdView = null
+var is_banner_loaded: bool = false
 var rewarded_ad: RewardedAd = null
 var _ad_loader: RewardedAdLoader = null
 var _init_listener: OnInitializationCompleteListener = null
@@ -93,6 +112,9 @@ func _init_admob():
 			is_admob_initializing = false
 			is_admob_ready = true
 			_load_ad()
+	_load_interstitial()
+	_load_rewarded_interstitial()
+	refresh_banner_visibility()
 	)
 
 func _on_admob_initialized(_status: InitializationStatus):
@@ -100,6 +122,9 @@ func _on_admob_initialized(_status: InitializationStatus):
 	is_admob_initializing = false
 	is_admob_ready = true
 	_load_ad()
+	_load_interstitial()
+	_load_rewarded_interstitial()
+	refresh_banner_visibility()
 
 func _load_ad():
 	if is_ad_loading or is_ad_showing or not is_admob_ready or rewarded_ad != null:
@@ -186,6 +211,82 @@ func should_show_ads() -> bool:
 		return owner_test_ads_enabled
 	return true
 
+func _load_interstitial() -> void:
+	if is_interstitial_loading or not is_admob_ready or interstitial_ad != null:
+		return
+	if not Engine.has_singleton("PoingGodotAdMobInterstitialAd"):
+		return
+	is_interstitial_loading = true
+	_interstitial_load_cb = InterstitialAdLoadCallback.new()
+	_interstitial_load_cb.on_ad_loaded = func(ad: InterstitialAd):
+		is_interstitial_loading = false
+		interstitial_ad = ad
+		_interstitial_content_cb = FullScreenContentCallback.new()
+		_interstitial_content_cb.on_ad_dismissed_full_screen_content = func():
+			is_ad_showing = false
+			if interstitial_ad != null:
+				interstitial_ad.destroy()
+				interstitial_ad = null
+			_load_interstitial()
+		_interstitial_content_cb.on_ad_failed_to_show_full_screen_content = func(_err: AdError):
+			is_ad_showing = false
+			if interstitial_ad != null:
+				interstitial_ad.destroy()
+				interstitial_ad = null
+			_load_interstitial()
+		interstitial_ad.full_screen_content_callback = _interstitial_content_cb
+	_interstitial_load_cb.on_ad_failed_to_load = func(_err: LoadAdError):
+		is_interstitial_loading = false
+		if is_inside_tree():
+			get_tree().create_timer(8.0).timeout.connect(_load_interstitial)
+	_interstitial_loader = InterstitialAdLoader.new()
+	_interstitial_loader.load(interstitial_id, AdRequest.new(), _interstitial_load_cb)
+
+func _load_rewarded_interstitial() -> void:
+	if is_rew_int_loading or not is_admob_ready or rewarded_interstitial_ad != null:
+		return
+	if not Engine.has_singleton("PoingGodotAdMobRewardedInterstitialAd"):
+		return
+	is_rew_int_loading = true
+	_rew_int_load_cb = RewardedInterstitialAdLoadCallback.new()
+	_rew_int_load_cb.on_ad_loaded = func(ad: RewardedInterstitialAd):
+		is_rew_int_loading = false
+		rewarded_interstitial_ad = ad
+		_rew_int_content_cb = FullScreenContentCallback.new()
+		_rew_int_content_cb.on_ad_dismissed_full_screen_content = func():
+			is_ad_showing = false
+			if rewarded_interstitial_ad != null:
+				rewarded_interstitial_ad.destroy()
+				rewarded_interstitial_ad = null
+			_load_rewarded_interstitial()
+		_rew_int_content_cb.on_ad_failed_to_show_full_screen_content = func(_err: AdError):
+			is_ad_showing = false
+			if rewarded_interstitial_ad != null:
+				rewarded_interstitial_ad.destroy()
+				rewarded_interstitial_ad = null
+			_load_rewarded_interstitial()
+		rewarded_interstitial_ad.full_screen_content_callback = _rew_int_content_cb
+	_rew_int_load_cb.on_ad_failed_to_load = func(_err: LoadAdError):
+		is_rew_int_loading = false
+		if is_inside_tree():
+			get_tree().create_timer(10.0).timeout.connect(_load_rewarded_interstitial)
+	_rew_int_loader = RewardedInterstitialAdLoader.new()
+	_rew_int_loader.load(rewarded_interstitial_id, AdRequest.new(), _rew_int_load_cb)
+
+func refresh_banner_visibility() -> void:
+	if not is_admob_ready or not Engine.has_singleton("PoingGodotAdMobAdView"):
+		return
+	if not should_show_ads():
+		if banner_view != null:
+			banner_view.hide()
+		return
+	if banner_view == null:
+		var ad_sz := AdSize.get_current_orientation_anchored_adaptive_banner_ad_size(AdSize.FULL_WIDTH)
+		banner_view = AdView.new(banner_id, ad_sz, AdPosition.Values.TOP)
+		banner_view.load_ad(AdRequest.new())
+		is_banner_loaded = true
+	banner_view.show()
+
 func trigger_action_ad(action_tag: String = "action") -> void:
 	if not should_show_ads():
 		return
@@ -196,9 +297,17 @@ func trigger_action_ad(action_tag: String = "action") -> void:
 		return
 	_last_action_ad_ms = now_ms
 	print("[AdMob] Action ad triggered: ", action_tag)
-	if rewarded_ad != null:
+	if interstitial_ad != null:
+		is_ad_showing = true
+		interstitial_ad.show()
+	elif rewarded_interstitial_ad != null:
+		is_ad_showing = true
+		rewarded_interstitial_ad.show(OnUserEarnedRewardListener.new())
+	elif rewarded_ad != null:
 		play_ad_for_code("action_" + action_tag)
 	else:
+		_load_interstitial()
+		_load_rewarded_interstitial()
 		_load_ad()
 
 func play_ad_for_code(code: String):

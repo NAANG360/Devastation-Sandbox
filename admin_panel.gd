@@ -198,6 +198,7 @@ func _build_ui() -> void:
 	ad_test_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ad_test_btn.pressed.connect(func():
 		GlobalData.owner_test_ads_enabled = not GlobalData.owner_test_ads_enabled
+		GlobalData.refresh_banner_visibility()
 		ad_test_btn.text = "Test Ads (Owner): ON" if GlobalData.owner_test_ads_enabled else "Test Ads (Owner): OFF"
 		_set_status("Owner test ads: " + ("ENABLED" if GlobalData.owner_test_ads_enabled else "DISABLED (Never shown)"))
 	)
