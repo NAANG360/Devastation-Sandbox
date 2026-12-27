@@ -26,17 +26,17 @@ const AVAILABLE_CAR_COLORS := [
 ]
 
 const GARAGE_VEHICLES := [
-	{"label": "🚙 Range Rover", "type": "car", "res": "res://Rangerover.tscn"},
-	{"label": "🚜 Defender 110", "type": "car", "res": "res://defender.tscn"},
-	{"label": "🚘 Land Rover", "type": "car", "res": "res://landrover.tscn"},
-	{"label": "🏎️ Cube Car", "type": "car", "res": "res://cube_car.tscn"},
-	{"label": "🚌 Desi Bus", "type": "car", "res": "res://bus.tscn"},
-	{"label": "🚓 Police Cruiser", "type": "car", "res": "res://police_car.tscn"},
-	{"label": "✈️ Eagle Plane", "type": "plane", "res": "eagle"},
-	{"label": "🛩️ Light Plane", "type": "plane", "res": "light"},
-	{"label": "🛫 Airliner Jet", "type": "plane", "res": "jet1"},
-	{"label": "🚁 City Chopper", "type": "plane", "res": "heli1"},
-	{"label": "🚁 Attack Heli", "type": "plane", "res": "heli2"}
+	{"label": "Range Rover", "type": "car", "res": "res://Rangerover.tscn"},
+	{"label": "Defender 110", "type": "car", "res": "res://defender.tscn"},
+	{"label": "Land Rover", "type": "car", "res": "res://landrover.tscn"},
+	{"label": "Cube Car", "type": "car", "res": "res://cube_car.tscn"},
+	{"label": "Desi Bus", "type": "car", "res": "res://bus.tscn"},
+	{"label": "Police Cruiser", "type": "car", "res": "res://police_car.tscn"},
+	{"label": "Eagle Plane", "type": "plane", "res": "eagle"},
+	{"label": "Light Plane", "type": "plane", "res": "light"},
+	{"label": "Airliner Jet", "type": "plane", "res": "jet1"},
+	{"label": "City Chopper", "type": "plane", "res": "heli1"},
+	{"label": "Attack Helicopter", "type": "plane", "res": "heli2"}
 ]
 
 func _ready() -> void:
@@ -93,7 +93,7 @@ func _build_uniform_phone() -> void:
 
 	# Status Bar
 	var top_bar := Label.new()
-	top_bar.text = "  9:41   NAAN-OS 5G   🔋100%"
+	top_bar.text = "  9:41   NAAN-OS 5G   100%"
 	top_bar.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top_bar.add_theme_font_size_override("font_size", 12)
 	top_bar.add_theme_color_override("font_color", Color(0.82, 0.85, 0.95))
@@ -114,7 +114,7 @@ func _build_uniform_phone() -> void:
 	screen_stack.add_child(home_screen)
 
 	var home_title := Label.new()
-	home_title.text = "📱 SANDBOX PHONE"
+	home_title.text = "SANDBOX PHONE"
 	home_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	home_title.add_theme_font_size_override("font_size", 16)
 	home_title.add_theme_color_override("font_color", Color(0.95, 0.96, 1.0))
@@ -127,10 +127,10 @@ func _build_uniform_phone() -> void:
 	app_grid.add_theme_constant_override("v_separation", 14)
 	home_screen.add_child(app_grid)
 
-	_add_app_tile(app_grid, "📞\nDialer", Color(0.14, 0.62, 0.28), _open_dialer)
-	_add_app_tile(app_grid, "🚗✈️\nGarage", Color(0.18, 0.42, 0.92), _open_garage)
-	_add_app_tile(app_grid, "🎨\nPaint", Color(0.74, 0.22, 0.86), _open_color_app)
-	_add_app_tile(app_grid, "🎯\nMission", Color(0.92, 0.68, 0.08), _start_phone_mission)
+	_add_app_tile(app_grid, "Dialer", Color(0.14, 0.62, 0.28), _open_dialer)
+	_add_app_tile(app_grid, "Garage", Color(0.18, 0.42, 0.92), _open_garage)
+	_add_app_tile(app_grid, "Paint", Color(0.74, 0.22, 0.86), _open_color_app)
+	_add_app_tile(app_grid, "Missions", Color(0.92, 0.68, 0.08), _start_phone_mission)
 
 	# --- 2. DIALER SCREEN ---
 	dialer_screen = VBoxContainer.new()
@@ -213,7 +213,7 @@ func _build_uniform_phone() -> void:
 	screen_stack.add_child(color_screen)
 
 	var c_lbl := Label.new()
-	c_lbl.text = "🎨 TAP TO PAINT YOUR CAR"
+	c_lbl.text = "Tap to paint your car"
 	c_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c_lbl.add_theme_font_size_override("font_size", 14)
 	color_screen.add_child(c_lbl)
@@ -235,7 +235,7 @@ func _build_uniform_phone() -> void:
 
 	# Bottom Home Navigation Bar (identical on every screen!)
 	var home_btn := Button.new()
-	home_btn.text = "🏠 HOME"
+	home_btn.text = "Home"
 	home_btn.custom_minimum_size = Vector2(0, 38)
 	home_btn.focus_mode = Control.FOCUS_NONE
 	home_btn.add_theme_stylebox_override("normal", _make_style(Color(0.16, 0.17, 0.24), 12))
@@ -290,7 +290,7 @@ func _spawn_garage_item(item: Dictionary) -> void:
 		FlyableAircraft.spawn_aircraft(get_tree().current_scene, res, pos, p.rotation.y)
 		var fun: Node = p.get("fun_manager")
 		if is_instance_valid(fun) and fun.has_method("show_popup"):
-			fun.show_popup("✈️ " + str(item["label"]) + " DELIVERED!", Color(0.35, 0.9, 1.0))
+			fun.show_popup("" + str(item["label"]) + " DELIVERED!", Color(0.35, 0.9, 1.0))
 	else:
 		if p.has_method("spawn_specific_car"):
 			p.spawn_specific_car(res)

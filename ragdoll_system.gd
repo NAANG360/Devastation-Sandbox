@@ -40,6 +40,7 @@ static func _make_part(
 	mat.albedo_color = col
 	mat.roughness = 0.72
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rb.add_child(mi)
 
 	var cs := CollisionShape3D.new()
@@ -81,6 +82,12 @@ static func spawn_ragdoll(
 	rag.lifetime = duration
 	rag.is_player_ragdoll = for_player
 	rag.on_finish_cb = on_finish
+	rag.add_to_group("active_ragdolls")
+	var existing_rags := world_parent.get_tree().get_nodes_in_group("active_ragdolls")
+	if existing_rags.size() >= 3:
+		for i in range(existing_rags.size() - 2):
+			if is_instance_valid(existing_rags[i]) and not bool(existing_rags[i].get("is_player_ragdoll")):
+				existing_rags[i].queue_free()
 	world_parent.add_child(rag)
 
 	var base := origin + Vector3(0.0, 0.15, 0.0)

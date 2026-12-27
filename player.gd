@@ -85,6 +85,15 @@ var rasenshuriken_hp: float = 120.0
 var all_fiction_btn: Button = null
 var rasen_btn: Button = null
 var emote_dancing: bool = false
+var is_climbing: bool = false
+var climb_wall_normal: Vector3 = Vector3.ZERO
+var climb_cooldown: float = 0.0
+var local_anim_clock: float = 0.0
+var admin_panel: AdminModPanel = null
+var admin_god_mode: bool = false
+var admin_speed_mult: float = 1.0
+var admin_jump_mult: float = 1.0
+var is_admin_frozen: bool = false
 
 @export var police_npc_scene: PackedScene
 @export var police_car_scene: PackedScene 
@@ -393,8 +402,17 @@ func _ready():
 	if is_instance_valid(player_model) and is_instance_valid(cam):
 		_force_model_to_layer_two(player_model)
 		cam.set_cull_mask_value(2, false)
+	if get_tree().current_scene and get_tree().current_scene.find_child("MobilePerfManager", true, false) == null:
+		var perf := MobilePerfManager.new()
+		perf.name = "MobilePerfManager"
+		get_tree().current_scene.add_child(perf)
 	if is_admin:
 		_inject_new_admin_buttons()
+		if not is_instance_valid(admin_panel):
+			admin_panel = AdminModPanel.new()
+			admin_panel.name = "AdminModPanel"
+			add_child(admin_panel)
+			admin_panel.setup(self)
 		
 	call_deferred("_setup_chat_interceptor")
 	
@@ -558,14 +576,6 @@ func rpc_trigger_ragdoll(launch_force: Vector3):
 			if cam and is_multiplayer_authority(): cam.make_current()
 	)
 
-func trigger_manual_ragdoll() -> void:
-	if not is_multiplayer_authority(): return
-	if is_instance_valid(active_ragdoll_node):
-		active_ragdoll_node.finish_now()
-		return
-	var fwd: Vector3 = -cam.global_transform.basis.z.normalized() if cam else -global_transform.basis.z.normalized()
-	rpc("rpc_trigger_ragdoll", fwd * 14.0 + Vector3(0.0, 8.5, 0.0))
-
 func trigger_super_slap() -> void:
 	if not is_multiplayer_authority(): return
 	var fwd: Vector3 = -cam.global_transform.basis.z.normalized() if cam else -global_transform.basis.z.normalized()
@@ -594,7 +604,7 @@ func trigger_super_slap() -> void:
 	if is_instance_valid(fun_manager):
 		fun_manager.trigger_shake(0.18, 0.16)
 		if hit_count > 0 and fun_manager.has_method("register_event"):
-			fun_manager.register_event("slap", hit_count * 120, "💥 SUPER RAGDOLL SLAP x" + str(hit_count) + "!")
+			fun_manager.register_event("slap", hit_count * 120, "Super Slap x" + str(hit_count) + "!")
 
 func _physics_process(delta):
 	if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED: return
@@ -724,7 +734,14 @@ func _physics_process(delta):
 		velocity.y = 3.0 # Float upwards slowly
 		
 		# Allow them to steer slowly while flying
-		var input_dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+		if is_admin_frozen:
+		velocity = Vector3.ZERO
+		return
+	if climb_cooldown > 0.0:
+		climb_cooldown -= delta
+	var input_dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if _process_wall_climbing(delta, input_dir):
+		return
 		var cam_basis = cam.global_transform.basis if cam else Basis()
 		var flight_dir = (cam_basis.x * input_dir.x + cam_basis.z * input_dir.y).normalized()
 		
@@ -743,14 +760,19 @@ func _physics_process(delta):
 		last_y_velocity = velocity.y 
 	elif is_on_floor() and not is_ragdolling:
 		var fall_safe: bool = is_instance_valid(fun_manager) and fun_manager.is_fall_safe()
-		if not is_flying and not true_dragon_active and not fall_safe and last_y_velocity < -25.0: 
-			take_damage(abs(last_y_velocity) * 2.5)
+		if not is_flying and not true_dragon_active and not fall_safe and not is_climbing and last_y_velocity < -16.5:
+			var impact_spd: float = absf(last_y_velocity)
+			if impact_spd >= 24.0:
+				take_damage(impact_spd * 2.2)
+			# Natural fall ragdoll!
+			var fall_imp := Vector3(velocity.x * 0.65, 3.2, velocity.z * 0.65)
+			rpc("rpc_trigger_ragdoll", fall_imp)
 			if is_dead: return
 		last_y_velocity = 0.0 
 
 	if Input.is_action_just_pressed("ui_accept") and is_on_floor() and not is_drowning and not is_ragdolling:
 		var jump_mult: float = fun_manager.get_jump_multiplier() if is_instance_valid(fun_manager) else 1.0
-		velocity.y = JUMP_VELOCITY * jump_mult
+		velocity.y = JUMP_VELOCITY * jump_mult * admin_jump_mult
 
 	if is_ragdolling:
 		if is_instance_valid(active_ragdoll_node): return
@@ -783,6 +805,7 @@ func _physics_process(delta):
 	var current_speed = SPEED
 	if is_instance_valid(fun_manager):
 		current_speed = SPEED * fun_manager.get_speed_multiplier()
+	current_speed *= admin_speed_mult
 	if is_instance_valid(abilities):
 		if abilities.is_true_dragon: current_speed = SPEED * 4.0
 		elif abilities.is_chakra_mode: current_speed = SPEED * 2.5
@@ -2902,7 +2925,7 @@ func rpc_damage_kurama(amount: float) -> void:
 		_hide_kurama_boss_ui()
 		if has_node("CollisionShape3D"): $CollisionShape3D.disabled = false
 		if is_instance_valid(fun_manager) and fun_manager.has_method("show_popup"):
-			fun_manager.show_popup("🦊 NINE-TAILS DEFEATED!", Color(1.0, 0.45, 0.2))
+			fun_manager.show_popup("Nine-Tails defeated.", Color(1.0, 0.45, 0.2))
 
 func _trigger_kurama_phase2_rainbow_susanoo() -> void:
 	kurama_phase2 = true
@@ -2949,9 +2972,9 @@ func _trigger_kurama_phase2_rainbow_susanoo() -> void:
 	kurama_susanoo_node.add_child(helm)
 
 	if is_instance_valid(kurama_boss_lbl):
-		kurama_boss_lbl.text = "🦊 PHASE 2: RAINBOW SUSANO'O KURAMA"
+		kurama_boss_lbl.text = "Phase 2: Rainbow Susano'o Kurama"
 	if is_instance_valid(fun_manager) and fun_manager.has_method("show_popup"):
-		fun_manager.show_popup("🌈 PHASE 2! RAINBOW SUSANO'O KURAMA AWAKENED!", Color(0.85, 0.35, 1.0))
+		fun_manager.show_popup("Phase 2: Rainbow Susano'o Kurama awakened.", Color(0.85, 0.35, 1.0))
 
 func _show_kurama_boss_ui() -> void:
 	_hide_kurama_boss_ui()
@@ -2960,7 +2983,7 @@ func _show_kurama_boss_ui() -> void:
 	add_child(kurama_boss_ui)
 
 	kurama_boss_lbl = Label.new()
-	kurama_boss_lbl.text = "🦊 NINE-TAILS (KURAMA) — BOSS HP"
+	kurama_boss_lbl.text = "Nine-Tails (Kurama)"
 	kurama_boss_lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	kurama_boss_lbl.offset_top = 12.0
 	kurama_boss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -3234,3 +3257,112 @@ func rpc_all_fiction_banished() -> void:
 		if multiplayer.multiplayer_peer != null:
 			multiplayer.multiplayer_peer.close()
 		get_tree().reload_current_scene()
+
+# ==============================================================================
+# WALL CLIMBING & LEDGE VAULTING (WITH DEDICATED CLIMB ANIMATION)
+# ==============================================================================
+func _process_wall_climbing(delta: float, input_dir: Vector2) -> bool:
+	if is_flying or is_ragdolling or is_dead or is_riding:
+		is_climbing = false
+		return false
+
+	local_anim_clock += delta
+	var cam_basis: Basis = cam.global_transform.basis if is_instance_valid(cam) else global_transform.basis
+	var fwd_flat := Vector3(-cam_basis.z.x, 0.0, -cam_basis.z.z)
+	if fwd_flat.length() > 0.01:
+		fwd_flat = fwd_flat.normalized()
+	else:
+		fwd_flat = Vector3.FORWARD
+
+	# Enter climb when pushing forward against a climbable wall
+	if not is_climbing:
+		if climb_cooldown <= 0.0 and is_on_wall() and input_dir.y < -0.25:
+			var wn := get_wall_normal()
+			if absf(wn.y) < 0.35 and wn.dot(fwd_flat) < -0.35:
+				is_climbing = true
+				climb_wall_normal = wn
+				last_y_velocity = 0.0
+		if not is_climbing:
+			return false
+
+	# Jump off wall to detach
+	if Input.is_action_just_pressed("ui_accept"):
+		is_climbing = false
+		climb_cooldown = 0.35
+		velocity = climb_wall_normal * 7.5 + Vector3(0.0, JUMP_VELOCITY * 1.15 * admin_jump_mult, 0.0)
+		return false
+
+	# Raycast forward at chest and head height to check wall continuity & ledge vault!
+	var ss := get_world_3d().direct_space_state
+	var into_wall := -climb_wall_normal
+	var chest_o := global_position + Vector3(0.0, 1.0, 0.0)
+	var head_o := global_position + Vector3(0.0, 1.95, 0.0)
+	var q_chest := PhysicsRayQueryParameters3D.create(chest_o, chest_o + into_wall * 1.15)
+	q_chest.exclude = [self.get_rid()]
+	var hit_chest := ss.intersect_ray(q_chest)
+
+	var q_head := PhysicsRayQueryParameters3D.create(head_o, head_o + into_wall * 1.15)
+	q_head.exclude = [self.get_rid()]
+	var hit_head := ss.intersect_ray(q_head)
+
+	# Ledge vault over the roof when chest hits wall but head is clear!
+	if hit_chest and not hit_head and input_dir.y < -0.1:
+		is_climbing = false
+		climb_cooldown = 0.4
+		velocity = into_wall * 5.2 + Vector3(0.0, 6.2, 0.0)
+		if is_instance_valid(stylized_player_rig):
+			StylizedCharacterBuilder.animate_rig(stylized_player_rig, "VAULT", local_anim_clock, delta)
+		move_and_slide()
+		return true
+
+	# Detach if wall ended or player hit ground while climbing down
+	if not hit_chest or (is_on_floor() and input_dir.y > 0.2):
+		is_climbing = false
+		climb_cooldown = 0.25
+		return false
+
+	climb_wall_normal = (hit_chest["normal"] as Vector3).normalized()
+	var wall_right := Vector3.UP.cross(climb_wall_normal).normalized()
+	var climb_up: float = -input_dir.y * 5.2 * admin_speed_mult
+	var climb_side: float = input_dir.x * 3.6 * admin_speed_mult
+	velocity = wall_right * climb_side + Vector3(0.0, climb_up, 0.0) - climb_wall_normal * 1.5
+	last_y_velocity = 0.0
+
+	# Face the wall and play the CLIMB animation!
+	if is_instance_valid(stylized_player_rig):
+		var wall_yaw := atan2(climb_wall_normal.x, climb_wall_normal.z)
+		stylized_player_rig.global_rotation.y = lerp_angle(stylized_player_rig.global_rotation.y, wall_yaw, 14.0 * delta)
+		var anim_mode := "CLIMB" if (absf(input_dir.y) > 0.1 or absf(input_dir.x) > 0.1) else "IDLE"
+		StylizedCharacterBuilder.animate_rig(stylized_player_rig, anim_mode, local_anim_clock, delta)
+
+	move_and_slide()
+	return true
+
+# ==============================================================================
+# ADMIN PANEL RPCs (KICK, BAN, TELEPORT, FREEZE)
+# ==============================================================================
+@rpc("any_peer", "call_local", "reliable")
+func rpc_admin_kick(_reason: String) -> void:
+	if is_multiplayer_authority():
+		if multiplayer.multiplayer_peer != null:
+			multiplayer.multiplayer_peer.close()
+		get_tree().reload_current_scene()
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_admin_ban(_reason: String) -> void:
+	if is_multiplayer_authority():
+		if multiplayer.multiplayer_peer != null:
+			multiplayer.multiplayer_peer.close()
+		get_tree().reload_current_scene()
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_admin_teleport(dest: Vector3) -> void:
+	if is_multiplayer_authority():
+		global_position = dest
+		velocity = Vector3.ZERO
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_admin_toggle_freeze() -> void:
+	is_admin_frozen = not is_admin_frozen
+	if is_admin_frozen:
+		velocity = Vector3.ZERO

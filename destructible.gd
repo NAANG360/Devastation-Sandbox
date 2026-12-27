@@ -61,13 +61,15 @@ func _shatter() -> void:
 
 	# Spawn 5 tumbling rubble chunks
 	var chunk_size: Vector3 = (aabb.size * 0.35).clamp(Vector3(0.35, 0.35, 0.35), Vector3(3.2, 3.2, 3.2))
-	for _i in range(5):
+	for _i in range(3):
 		var chunk := RigidBody3D.new()
 		chunk.mass = 18.0
+		chunk.add_to_group("temp_debris")
 		var chunk_mesh := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = chunk_size
 		chunk_mesh.mesh = bm
+		chunk_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if mat:
 			chunk_mesh.material_override = mat
 		var coll := CollisionShape3D.new()
@@ -90,7 +92,7 @@ func _shatter() -> void:
 		if is_instance_valid(p) and p.is_multiplayer_authority():
 			var fm: Node = p.get("fun_manager")
 			if is_instance_valid(fm) and fm.has_method("register_event"):
-				fm.register_event("demolition", 250, "💥 BUILDING DESTROYED!")
+				fm.register_event("demolition", 250, "Building destroyed")
 			break
 
 	my_mesh.queue_free()

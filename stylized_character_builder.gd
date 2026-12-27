@@ -103,7 +103,24 @@ const ARCHETYPES := [
 	}
 ]
 
+static var _mat_cache: Dictionary = {}
+static var _box_cache: Dictionary = {}
+
 static func _make_mat(col: Color, rough: float = 0.78, emit: float = 0.0) -> StandardMaterial3D:
+	var key := str(col.to_rgba32()) + "_" + str(int(rough * 100.0)) + "_" + str(int(emit * 10.0))
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	if emit > 0.0:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = emit
+	_mat_cache[key] = m
+	return m
+
+static func _legacy_make_mat_unused(col: Color, rough: float = 0.78, emit: float = 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
 	m.roughness = rough
@@ -116,8 +133,12 @@ static func _make_mat(col: Color, rough: float = 0.78, emit: float = 0.0) -> Sta
 static func _add_box(parent: Node3D, box_name: String, size: Vector3, pos: Vector3, col: Color, rough: float = 0.78, emit: float = 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = box_name
-	var bm := BoxMesh.new()
-	bm.size = size
+	var bkey := str(int(size.x * 100.0)) + "_" + str(int(size.y * 100.0)) + "_" + str(int(size.z * 100.0))
+	var bm: BoxMesh = _box_cache.get(bkey, null) as BoxMesh
+	if bm == null:
+		bm = BoxMesh.new()
+		bm.size = size
+		_box_cache[bkey] = bm
 	mi.mesh = bm
 	mi.material_override = _make_mat(col, rough, emit)
 	mi.position = pos
@@ -311,6 +332,33 @@ static func animate_rig(rig: Node3D, mode: String, t: float, delta: float) -> vo
 			arm_r.rotation.z = 0.5
 		if leg_l: leg_l.rotation.x = s * 0.45
 		if leg_r: leg_r.rotation.x = -s * 0.45
+	elif mode == "CLIMB":
+		var s: float = sin(t * 10.5)
+		var c: float = cos(t * 10.5)
+		body_pivot.position.y = lerpf(body_pivot.position.y, absf(s) * 0.08, k)
+		if torso:
+			torso.rotation.x = lerpf(torso.rotation.x, 0.16, k)
+			torso.rotation.y = lerpf(torso.rotation.y, s * 0.18, k)
+			torso.rotation.z = lerpf(torso.rotation.z, c * 0.08, k)
+		if head:
+			head.rotation.x = lerpf(head.rotation.x, 0.35, k)
+		if arm_l:
+			arm_l.rotation.x = lerpf(arm_l.rotation.x, -2.15 + s * 0.65, k)
+			arm_l.rotation.z = lerpf(arm_l.rotation.z, -0.18, k)
+		if arm_r:
+			arm_r.rotation.x = lerpf(arm_r.rotation.x, -2.15 - s * 0.65, k)
+			arm_r.rotation.z = lerpf(arm_r.rotation.z, 0.18, k)
+		if leg_l:
+			leg_l.rotation.x = lerpf(leg_l.rotation.x, -0.45 - s * 0.62, k)
+		if leg_r:
+			leg_r.rotation.x = lerpf(leg_r.rotation.x, -0.45 + s * 0.62, k)
+	elif mode == "VAULT":
+		body_pivot.position.y = lerpf(body_pivot.position.y, 0.25, k)
+		if torso: torso.rotation.x = lerpf(torso.rotation.x, -0.45, k)
+		if arm_l: arm_l.rotation.x = lerpf(arm_l.rotation.x, -1.6, k)
+		if arm_r: arm_r.rotation.x = lerpf(arm_r.rotation.x, -1.6, k)
+		if leg_l: leg_l.rotation.x = lerpf(leg_l.rotation.x, 0.9, k)
+		if leg_r: leg_r.rotation.x = lerpf(leg_r.rotation.x, 0.9, k)
 	elif mode == "CHARGE":
 		body_pivot.position.y = lerpf(body_pivot.position.y, 0.0, k)
 		if torso: torso.rotation.x = lerpf(torso.rotation.x, 0.08, k)

@@ -15,7 +15,7 @@ config/description="Project: Infinite Tsuki-nome"
 config/version="0.70.0"
 run/main_scene="uid://bec7hx3g8gc22"
 config/features=PackedStringArray("4.7", "Mobile")
-run/max_fps=60
+run/max_fps=120
 boot_splash/bg_color=Color(0, 0, 0, 1)
 config/icon="uid://csidp8snjdqyt"
 boot_splash/image="uid://d4bq0pmfgj873"
@@ -32,6 +32,7 @@ GlobalData="*uid://bpo6bt6thsylf"
 
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/vsync/vsync_mode=0
 
 [editor]
 
@@ -44,6 +45,7 @@ enabled=PackedStringArray("res://addons/admob/plugin.cfg", "res://addons/virtual
 [physics]
 
 3d/physics_engine="Jolt Physics"
+common/max_physics_steps_per_frame=4
 
 [plugins]
 
@@ -61,3 +63,8 @@ textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/directional_shadow/size.mobile=512
 lights_and_shadows/positional_shadow/atlas_size.mobile=512
 rendering/occlusion_culling/use_occlusion_culling=true
+anti_aliasing/quality/msaa_3d=0
+scaling_3d/scale=0.8
+mesh_lod/lod_change/threshold_pixels=2.0
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=0
+lights_and_shadows/directional_shadow/16_bit=true

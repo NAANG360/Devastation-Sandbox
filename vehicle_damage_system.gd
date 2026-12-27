@@ -45,7 +45,7 @@ func _build_vfx() -> void:
 	smoke_particles = CPUParticles3D.new()
 	smoke_particles.name = "EngineDamageSmoke"
 	smoke_particles.emitting = false
-	smoke_particles.amount = 18
+	smoke_particles.amount = 10
 	smoke_particles.lifetime = 1.25
 	smoke_particles.direction = Vector3(0.0, 1.0, 0.15)
 	smoke_particles.spread = 24.0
@@ -71,7 +71,7 @@ func _build_vfx() -> void:
 	fire_particles = CPUParticles3D.new()
 	fire_particles.name = "EngineDamageFire"
 	fire_particles.emitting = false
-	fire_particles.amount = 20
+	fire_particles.amount = 12
 	fire_particles.lifetime = 0.65
 	fire_particles.direction = Vector3(0.0, 1.0, 0.0)
 	fire_particles.spread = 28.0
@@ -174,6 +174,7 @@ func _try_detach_nearest_part(hit_world_pos: Vector3) -> void:
 		return
 	var chunk := RigidBody3D.new()
 	chunk.mass = 12.0
+	chunk.add_to_group("temp_debris")
 	var mi := MeshInstance3D.new()
 	var is_wheel: bool = part_id.begins_with("wheel_")
 	if is_wheel:
@@ -191,6 +192,7 @@ func _try_detach_nearest_part(hit_world_pos: Vector3) -> void:
 	mat.albedo_color = _sample_vehicle_color(best_zone["col"] as Color, is_wheel)
 	mat.roughness = 0.55
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	chunk.add_child(mi)
 
 	var col := CollisionShape3D.new()

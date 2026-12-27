@@ -105,7 +105,7 @@ func _spawn_booth(pos: Vector3, idx: int) -> void:
 	marker.add_child(diamond)
 
 	var lbl := Label3D.new()
-	lbl.text = "📞 MISSION"
+	lbl.text = "MISSION"
 	lbl.position = Vector3(0.0, 0.95, 0.0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 28
@@ -122,7 +122,7 @@ func _build_hud() -> void:
 	add_child(hud_layer)
 
 	prompt_btn = Button.new()
-	prompt_btn.text = "📞 ANSWER PAYPHONE (START MISSION)"
+	prompt_btn.text = "Answer Payphone - Start Mission"
 	prompt_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	prompt_btn.offset_left = -170.0
 	prompt_btn.offset_right = 170.0
@@ -200,7 +200,7 @@ func start_next_mission() -> void:
 
 	var fun: Node = p.get("fun_manager")
 	if is_instance_valid(fun) and fun.has_method("show_popup"):
-		fun.show_popup("📞 MISSION: " + str(m["title"]) + "\n" + str(m["desc"]), Color(1.0, 0.90, 0.15))
+		fun.show_popup("MISSION: " + str(m["title"]) + "\n" + str(m["desc"]), Color(1.0, 0.90, 0.15))
 
 	var mid: String = str(m["id"])
 	if mid == "police_escape":
@@ -266,7 +266,7 @@ func _update_active_mission(p: Node3D, delta: float) -> void:
 				return
 
 	if is_instance_valid(mission_label):
-		mission_label.text = "📞 " + str(active_mission["title"]) + " | " + str(int(maxf(mission_timer, 0.0))) + "s" + dist_txt
+		mission_label.text = "" + str(active_mission["title"]) + " | " + str(int(maxf(mission_timer, 0.0))) + "s" + dist_txt
 
 	if mission_timer <= 0.0:
 		if mid == "police_escape":
@@ -289,9 +289,9 @@ func _complete_mission(p: Node3D, success: bool) -> void:
 			if fun.has_method("add_cash"):
 				fun.add_cash(reward)
 			if fun.has_method("register_event"):
-				fun.register_event("mission", reward, "✅ " + title + " PASSED! +$" + str(reward))
+				fun.register_event("mission", reward, "Passed: " + title + " PASSED! +$" + str(reward))
 			if p.has_method("rpc_clear_stars"):
 				p.rpc("rpc_clear_stars")
 		else:
 			if fun.has_method("show_popup"):
-				fun.show_popup("❌ MISSION FAILED: " + title, Color(1.0, 0.28, 0.25))
+				fun.show_popup("Mission Failed: " + title, Color(1.0, 0.28, 0.25))

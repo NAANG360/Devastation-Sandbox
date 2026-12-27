@@ -50,7 +50,6 @@ var active_crate: Node3D = null
 var crate_respawn_timer: float = 18.0
 var ring_respawn_timer: float = 5.0
 var grapple_btn: Button = null
-var ragdoll_btn: Button = null
 var slap_btn: Button = null
 var powerup_label: Label = null
 
@@ -309,26 +308,13 @@ func _build_ui():
 	grapple_btn.button_down.connect(_on_grapple_pressed)
 	add_child(grapple_btn)
 
-	# --- ON-FOOT MANUAL RAGDOLL FLOP BUTTON ---
-	ragdoll_btn = _make_action_button("🤸 FLOP", Color(0.54, 0.22, 0.88))
-	ragdoll_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	ragdoll_btn.offset_left = -132
-	ragdoll_btn.offset_right = -18
-	ragdoll_btn.offset_top = -432
-	ragdoll_btn.offset_bottom = -382
-	ragdoll_btn.button_down.connect(func():
-		if is_instance_valid(player) and player.has_method("trigger_manual_ragdoll"):
-			player.trigger_manual_ragdoll()
-	)
-	add_child(ragdoll_btn)
-
 	# --- ON-FOOT SUPER RAGDOLL SLAP BUTTON ---
-	slap_btn = _make_action_button("💥 SLAP", Color(0.92, 0.34, 0.12))
+	slap_btn = _make_action_button("SLAP", Color(0.86, 0.32, 0.14))
 	slap_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	slap_btn.offset_left = -132
 	slap_btn.offset_right = -18
-	slap_btn.offset_top = -494
-	slap_btn.offset_bottom = -444
+	slap_btn.offset_top = -432
+	slap_btn.offset_bottom = -382
 	slap_btn.button_down.connect(func():
 		if is_instance_valid(player) and player.has_method("trigger_super_slap"):
 			player.trigger_super_slap()

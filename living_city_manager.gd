@@ -631,7 +631,7 @@ func _spawn_street_cricket_pitch(pos: Vector3) -> void:
 			var stump := _make_box(Vector3(0.08, 0.95, 0.08), Color(0.95, 0.85, 0.35))
 			stump.position = Vector3(x_s, 0.48, z_end)
 			root.add_child(stump)
-	root.add_child(_make_sign("🏏 GULLY CRICKET PITCH\nKick / Shoot the Ball for a SIX!", 2.8, Color(1.0, 0.92, 0.25)))
+	root.add_child(_make_sign("Gully Cricket Pitch\nKick or shoot the ball", 2.8, Color(1.0, 0.92, 0.25)))
 
 	# Playable bouncy red leather cricket ball
 	var ball := RigidBody3D.new()
@@ -668,7 +668,7 @@ func _spawn_desi_handpump(pos: Vector3) -> void:
 	var handle := _make_box(Vector3(0.12, 0.12, 0.95), Color(0.88, 0.16, 0.16))
 	handle.position = Vector3(0.0, 1.45, 0.42)
 	pump.add_child(handle)
-	pump.add_child(_make_sign("💧 DESI HANDPUMP\nTouch for Cold Water Heal!", 2.5, Color(0.35, 0.92, 1.0)))
+	pump.add_child(_make_sign("Desi Handpump\nTouch to heal", 2.5, Color(0.35, 0.92, 1.0)))
 	var cs := CollisionShape3D.new()
 	var ss := SphereShape3D.new()
 	ss.radius = 2.4
@@ -680,7 +680,7 @@ func _spawn_desi_handpump(pos: Vector3) -> void:
 				b.set("current_health", b.get("max_health"))
 			var fm: Node = b.get("fun_manager")
 			if is_instance_valid(fm) and fm.has_method("show_popup"):
-				fm.show_popup("💧 THANDA PAANI! FULL HP RESTORED!", Color(0.3, 0.92, 1.0))
+				fm.show_popup("Cold water - full HP restored.", Color(0.3, 0.92, 1.0))
 	)
 	add_child(pump)
 
@@ -713,7 +713,7 @@ func _spawn_mela_ferris_wheel(pos: Vector3) -> void:
 		var cab := _make_box(Vector3(1.8, 1.8, 1.8), gondola_colors[i % gondola_colors.size()], 0.8)
 		cab.position = Vector3(cos(ang) * 10.2, sin(ang) * 10.2, 0.0)
 		ferris_wheel_hub.add_child(cab)
-	root.add_child(_make_sign("🎡 DESI MELA GIANT WHEEL", 26.5, Color(1.0, 0.82, 0.18)))
+	root.add_child(_make_sign("Mela Giant Wheel", 26.5, Color(1.0, 0.82, 0.18)))
 
 func _spawn_temple_bell(pos: Vector3) -> void:
 	var area := Area3D.new()
@@ -731,7 +731,7 @@ func _spawn_temple_bell(pos: Vector3) -> void:
 	var bell := _make_box(Vector3(0.75, 0.95, 0.75), Color(1.0, 0.84, 0.12), 1.0)
 	bell.position = Vector3(0.0, 3.2, 0.0)
 	area.add_child(bell)
-	area.add_child(_make_sign("🔔 RING TEMPLE BELL\nSpeed + Super Jump Blessing!", 5.2, Color(1.0, 0.88, 0.25)))
+	area.add_child(_make_sign("Temple Bell\nTouch for Super Jump", 5.2, Color(1.0, 0.88, 0.25)))
 	var cs := CollisionShape3D.new()
 	var ss := SphereShape3D.new()
 	ss.radius = 2.8
@@ -747,7 +747,7 @@ func _spawn_temple_bell(pos: Vector3) -> void:
 			if is_instance_valid(fm):
 				fm.set("super_jump_timer", 20.0)
 				if fm.has_method("show_popup"):
-					fm.show_popup("🔔 DING! GOLDEN BLESSING: SUPER JUMP FOR 20s!", Color(1.0, 0.9, 0.2))
+					fm.show_popup("Super Jump active for 20s.", Color(1.0, 0.9, 0.2))
 	)
 	add_child(area)
 

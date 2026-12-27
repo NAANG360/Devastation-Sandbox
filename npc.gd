@@ -29,6 +29,7 @@ var walk_anim_name: String = "walk"
 var chat_label: Label3D = null
 var _react_timer: float = 0.0
 var is_ragdolled: bool = false
+var _lod_tick: int = 0
 
 const PANIC_LINES := [
 	"ARRE BAAP RE!", "Hey, watch it!", "Whoa, chill out!", "Call the cops!", "Not again!",
@@ -83,6 +84,14 @@ func _setup_npc_visual() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_inside_tree() or is_ragdolled:
 		return
+	_lod_tick += 1
+	var cam_lod := get_viewport().get_camera_3d()
+	if is_instance_valid(cam_lod):
+		var cam_d := global_position.distance_squared_to(cam_lod.global_position)
+		if cam_d > 7225.0:
+			return
+		if cam_d > 1764.0 and (_lod_tick % 3) != 0:
+			return
 	anim_clock += delta
 
 	if not is_on_floor():
@@ -273,7 +282,7 @@ func die() -> void:
 		if is_instance_valid(p) and p.is_multiplayer_authority():
 			var fm: Node = p.get("fun_manager")
 			if is_instance_valid(fm) and fm.has_method("register_event"):
-				fm.register_event("ko", 100, "💥 KNOCKOUT!")
+				fm.register_event("ko", 100, "Knockout")
 			break
 	# Drop cash pickup / tumble vanish
 	if is_instance_valid(chat_label):

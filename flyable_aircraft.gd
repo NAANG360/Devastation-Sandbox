@@ -78,7 +78,7 @@ func _ready() -> void:
 
 	# Floating label so players spot flyable planes easily
 	var lbl := Label3D.new()
-	lbl.text = "✈️ " + str(get_meta("aircraft_label", "Plane")) + "\n[Enter/Jump to Fly]"
+	lbl.text = "" + str(get_meta("aircraft_label", "Plane")) + "\n[Enter/Jump to Fly]"
 	lbl.position = Vector3(0.0, 3.6, 0.0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 24
@@ -155,7 +155,7 @@ func _enter_aircraft() -> void:
 		pilot.set_driving_ui(true)
 	var fun: Node = pilot.get("fun_manager")
 	if is_instance_valid(fun) and fun.has_method("show_popup"):
-		fun.show_popup("✈️ FLIGHT CONTROLS: Up/Down = Throttle | Left/Right = Bank | Jump = Climb!", Color(0.35, 0.9, 1.0))
+		fun.show_popup("FLIGHT CONTROLS: Up/Down = Throttle | Left/Right = Bank | Jump = Climb!", Color(0.35, 0.9, 1.0))
 
 func _exit_aircraft() -> void:
 	in_aircraft = false
@@ -307,7 +307,7 @@ static func play_airport_takeoff_cinematic(world_parent: Node, start_pos: Vector
 	var ui := CanvasLayer.new()
 	ui.layer = 120
 	var banner := Label.new()
-	banner.text = "✈️ DEPARTING FOR " + dest_name.to_upper() + "..."
+	banner.text = "DEPARTING FOR " + dest_name.to_upper() + "..."
 	banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	banner.offset_top = 42.0
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
