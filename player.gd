@@ -42,7 +42,8 @@ var player_model: Node3D
 var in_water_zone: bool = false
 var is_drowning: bool = false
 var drown_tick: float = 0.0
-var procedural_water: CSGBox3D = null
+var procedural_water: Node3D = null
+var active_ragdoll_node: RagdollSystem = null
 
 var record_bus_index: int
 var audio_effect_capture: AudioEffectCapture
@@ -402,13 +403,7 @@ func _ready():
 		minimap_pointer.set_layer_mask_value(2, true)
 
 func _setup_chat_interceptor():
-	if is_traveling_map:
-		velocity = Vector3.ZERO
-		return
-	_tick_kurama_and_rasenshuriken(delta)
-	if not is_multiplayer_authority():
-		_animate_remote_player(delta)
-		return 
+	if not is_multiplayer_authority(): return 
 	var active_scene = get_tree().current_scene
 	if not active_scene: return
 	
@@ -532,16 +527,84 @@ func rpc_request_username(requester_id: int):
 
 @rpc("any_peer", "call_local")
 func rpc_trigger_ragdoll(launch_force: Vector3):
+	if is_instance_valid(active_ragdoll_node):
+		active_ragdoll_node.finish_now()
+		return
+	if not get_tree() or not get_tree().current_scene:
+		return
 	is_ragdolling = true
 	ragdoll_velocity = launch_force
-	if is_instance_valid(player_model):
-		var tumble_tween = create_tween().set_loops(10)
-		tumble_tween.tween_property(player_model, "rotation_degrees:x", 360.0, 0.5).as_relative()
-		tumble_tween.parallel().tween_property(player_model, "rotation_degrees:z", 360.0, 0.7).as_relative()
+	visible = false
+	if has_node("CollisionShape3D"): $CollisionShape3D.disabled = true
+	var shirt := Color(0.45, 0.22, 0.96) if is_admin else Color(0.14, 0.56, 0.96)
+	var is_local_cam := is_multiplayer_authority()
+	active_ragdoll_node = RagdollSystem.spawn_ragdoll(
+		get_tree().current_scene,
+		global_position,
+		launch_force,
+		shirt,
+		Color(0.13, 0.15, 0.22),
+		Color(0.88, 0.68, 0.50),
+		3.6,
+		is_local_cam,
+		func(final_pos: Vector3):
+			if not is_instance_valid(self): return
+			active_ragdoll_node = null
+			is_ragdolling = false
+			global_position = final_pos + Vector3(0.0, 0.65, 0.0)
+			velocity = Vector3.ZERO
+			visible = true
+			if has_node("CollisionShape3D"): $CollisionShape3D.disabled = false
+			if cam and is_multiplayer_authority(): cam.make_current()
+	)
+
+func trigger_manual_ragdoll() -> void:
+	if not is_multiplayer_authority(): return
+	if is_instance_valid(active_ragdoll_node):
+		active_ragdoll_node.finish_now()
+		return
+	var fwd: Vector3 = -cam.global_transform.basis.z.normalized() if cam else -global_transform.basis.z.normalized()
+	rpc("rpc_trigger_ragdoll", fwd * 14.0 + Vector3(0.0, 8.5, 0.0))
+
+func trigger_super_slap() -> void:
+	if not is_multiplayer_authority(): return
+	var fwd: Vector3 = -cam.global_transform.basis.z.normalized() if cam else -global_transform.basis.z.normalized()
+	fwd.y = 0.0
+	if fwd.length() > 0.01: fwd = fwd.normalized()
+	var slap_center: Vector3 = global_position + fwd * 3.5 + Vector3(0.0, 1.0, 0.0)
+	var hit_count: int = 0
+	for grp in ["npcs", "player", "vehicles"]:
+		for n in get_tree().get_nodes_in_group(grp):
+			if n == self or not is_instance_valid(n) or not (n is Node3D): continue
+			var d: float = (n as Node3D).global_position.distance_to(slap_center)
+			if d <= 7.5:
+				var push_dir: Vector3 = ((n as Node3D).global_position - global_position).normalized()
+				var launch: Vector3 = push_dir * 26.0 + Vector3(0.0, 14.0, 0.0)
+				if n.has_method("launch_ragdoll"):
+					n.launch_ragdoll(launch)
+					hit_count += 1
+				elif n.has_method("rpc_trigger_ragdoll"):
+					n.rpc("rpc_trigger_ragdoll", launch)
+					hit_count += 1
+				elif n is CharacterBody3D:
+					(n as CharacterBody3D).velocity += launch
+					if n.has_method("take_damage_at"): n.take_damage_at(65.0, slap_center)
+					hit_count += 1
+	if push_sound: push_sound.play()
+	if is_instance_valid(fun_manager):
+		fun_manager.trigger_shake(0.18, 0.16)
+		if hit_count > 0 and fun_manager.has_method("register_event"):
+			fun_manager.register_event("slap", hit_count * 120, "💥 SUPER RAGDOLL SLAP x" + str(hit_count) + "!")
 
 func _physics_process(delta):
 	if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED: return
-	if not is_multiplayer_authority(): return
+	if is_traveling_map:
+		velocity = Vector3.ZERO
+		return
+	_tick_kurama_and_rasenshuriken(delta)
+	if not is_multiplayer_authority():
+		_animate_remote_player(delta)
+		return
 	if not is_inside_tree() or is_dead: return 
 	
 	if is_instance_valid(minimap_cam):
@@ -690,6 +753,7 @@ func _physics_process(delta):
 		velocity.y = JUMP_VELOCITY * jump_mult
 
 	if is_ragdolling:
+		if is_instance_valid(active_ragdoll_node): return
 		if ragdoll_dmg_cooldown > 0.0: ragdoll_dmg_cooldown -= delta
 		ragdoll_velocity.y -= gravity * delta
 		if is_on_wall() or is_on_floor():
@@ -747,17 +811,14 @@ func _physics_process(delta):
 	move_and_slide()
 
 func _spawn_procedural_water():
-	procedural_water = CSGBox3D.new()
-	procedural_water.size = Vector3(4000.0, 50.0, 4000.0) 
-	var water_mat = StandardMaterial3D.new()
-	water_mat.albedo_color = Color(0.0, 0.2, 0.6, 0.8) 
-	water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	water_mat.cull_mode = BaseMaterial3D.CULL_DISABLED 
-	water_mat.roughness = 0.1
-	water_mat.metallic = 0.3
-	procedural_water.material = water_mat
-	get_tree().current_scene.add_child(procedural_water)
-	procedural_water.global_position = Vector3(global_position.x, -15.0, global_position.z)
+	if not get_tree() or not get_tree().current_scene: return
+	var existing := get_tree().current_scene.find_child("ShaderOceanWater", true, false) as Node3D
+	if is_instance_valid(existing):
+		procedural_water = existing
+	else:
+		procedural_water = WaterAndGraphicsEnhancer.create_ocean_mesh(Vector3(global_position.x, -14.5, global_position.z), 3800.0)
+		get_tree().current_scene.add_child(procedural_water)
+	WaterAndGraphicsEnhancer.spawn_water_splash(get_tree().current_scene, Vector3(global_position.x, -14.2, global_position.z), 1.35)
 
 func _ensure_stars_ui():
 	if not is_instance_valid(stars_label):
@@ -1362,11 +1423,21 @@ func _rpc_hitscan(origin: Vector3, aim_dir: Vector3, max_dist: float, damage: fl
 	if result:
 		hit_pos = result.position
 		var c = result.collider
-		if c.has_method("take_damage") or c.has_method("TakeDamage"): 
-			if c.has_method("take_damage"): c.take_damage(damage)
+		if c.has_meta("boss_owner"):
+			var bo = c.get_meta("boss_owner")
+			if is_instance_valid(bo) and bo.has_method("damage_kurama_summon"):
+				bo.damage_kurama_summon(damage)
+			if is_instance_valid(fun_manager):
+				fun_manager.flash_hitmarker(false)
+		elif c.has_method("take_damage_at") or c.has_method("take_damage") or c.has_method("TakeDamage"):
+			if c.has_method("take_damage_at"): c.take_damage_at(damage, hit_pos)
+			elif c.has_method("take_damage"): c.take_damage(damage)
 			else: c.TakeDamage(damage)
 			if c is CharacterBody3D and c != self:
-				(c as CharacterBody3D).velocity += final_dir * 7.0 + Vector3(0.0, 3.0, 0.0)
+				if damage >= 60.0 and c.has_method("launch_ragdoll"):
+					c.launch_ragdoll(final_dir * 16.0 + Vector3(0.0, 7.5, 0.0))
+				else:
+					(c as CharacterBody3D).velocity += final_dir * 9.0 + Vector3(0.0, 3.5, 0.0)
 			if is_instance_valid(fun_manager):
 				fun_manager.flash_hitmarker(false)
 				fun_manager.trigger_shake(0.05, 0.07)
@@ -3130,7 +3201,8 @@ func rpc_all_fiction_erase(target_path: NodePath, fallback_pos: Vector3) -> void
 	var t_pos: Vector3 = (target as Node3D).global_position if (is_instance_valid(target) and target is Node3D) else fallback_pos
 	# Blink-teleport directly in front of the target & touch them!
 	global_position = t_pos + Vector3(0.0, 0.1, 1.35)
-	look_at(t_pos, Vector3.UP)
+	if global_position.distance_to(t_pos) > 0.1:
+		look_at(Vector3(t_pos.x, global_position.y, t_pos.z), Vector3.UP)
 
 	# Reality-snap negative/monochrome flash!
 	if is_multiplayer_authority():

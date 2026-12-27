@@ -17,6 +17,8 @@ func _ready():
 	if get_tree().current_scene:
 		manager = get_tree().current_scene.find_child("BackroomsManager", true, false)
 	_apply_mode(0, true)
+	if get_tree() and get_tree().current_scene:
+		WaterAndGraphicsEnhancer.call_deferred("upgrade_scene_water_and_atmosphere", get_tree().current_scene)
 
 func _apply_mode(mode: int, force: bool = false):
 	if not force and applied_mode == mode:
@@ -54,7 +56,9 @@ func _apply_mode(mode: int, force: bool = false):
 			sky_mat.sky_horizon_color = Color(0.62, 0.88, 1.0)
 			sky_mat.ground_horizon_color = Color(0.58, 0.84, 0.95)
 			sky_mat.ground_bottom_color = Color(0.32, 0.56, 0.36)
-			sky_mat.sun_curve = 0.12
+			sky_mat.sun_curve = 0.08
+			sky_mat.sky_energy_multiplier = 1.18
+			sky_mat.ground_energy_multiplier = 1.05
 	elif mode == 1:
 		light_color = Color(1.0, 0.66, 0.34)
 		light_energy = 1.28
@@ -87,6 +91,8 @@ func cycle_time_preset() -> String:
 	if time_preset == 0:
 		rotation_degrees.x = -52.0
 		_apply_mode(0, true)
+	if get_tree() and get_tree().current_scene:
+		WaterAndGraphicsEnhancer.call_deferred("upgrade_scene_water_and_atmosphere", get_tree().current_scene)
 		return "Sunny Day"
 	elif time_preset == 1:
 		rotation_degrees.x = -14.0

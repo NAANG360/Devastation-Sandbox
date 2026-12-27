@@ -457,7 +457,11 @@ func _process_player_driving(delta: float):
 			var victim = get_slide_collision(i).get_collider()
 			if victim and victim != self and victim.has_method("take_damage"):
 				var ram_dmg: float = 350.0 if ram_boosted else 150.0
-				if ram_boosted and victim is CharacterBody3D:
+				if victim.has_method("launch_ragdoll"):
+					victim.launch_ragdoll(forward_dir * maxf(visual_speed * 1.45, 16.0) + Vector3(0.0, 11.0, 0.0))
+				elif victim.has_method("rpc_trigger_ragdoll") and victim != player:
+					victim.rpc("rpc_trigger_ragdoll", forward_dir * maxf(visual_speed * 1.45, 16.0) + Vector3(0.0, 11.0, 0.0))
+				elif ram_boosted and victim is CharacterBody3D:
 					(victim as CharacterBody3D).velocity += forward_dir * 28.0 + Vector3(0.0, 13.0, 0.0)
 				victim.take_damage(ram_dmg)
 				if ram_boosted and is_instance_valid(fun_drv) and fun_drv.has_method("register_event"):
@@ -570,6 +574,7 @@ func take_damage_at(amount: float, hit_pos: Vector3):
 			if is_player_driven: _exit_car()
 			queue_free()
 
+@rpc("any_peer", "call_local")
 func set_car_color(new_color: Color):
 	for m in find_children("*", "MeshInstance3D", true, false):
 		var ln := m.name.to_lower()

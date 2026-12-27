@@ -28,6 +28,7 @@ var idle_anim_name: String = "Animation"
 var walk_anim_name: String = "walk"
 var chat_label: Label3D = null
 var _react_timer: float = 0.0
+var is_ragdolled: bool = false
 
 const PANIC_LINES := [
 	"ARRE BAAP RE!", "Hey, watch it!", "Whoa, chill out!", "Call the cops!", "Not again!",
@@ -80,7 +81,7 @@ func _setup_npc_visual() -> void:
 				walk_anim_name = "Animation"
 
 func _physics_process(delta: float) -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or is_ragdolled:
 		return
 	anim_clock += delta
 
@@ -231,6 +232,41 @@ func take_damage(amount: float) -> void:
 
 	if health <= 0.0:
 		die()
+
+func launch_ragdoll(impulse: Vector3) -> void:
+	if is_ragdolled or not get_tree() or not get_tree().current_scene:
+		return
+	is_ragdolled = true
+	visible = false
+	if has_node("CollisionShape3D"): $CollisionShape3D.disabled = true
+	var shirt := Color(randf_range(0.2, 0.95), randf_range(0.2, 0.95), randf_range(0.2, 0.95))
+	var pants := Color(0.15, 0.2, 0.35)
+	var is_lethal := health <= 0.0
+	RagdollSystem.spawn_ragdoll(
+		get_tree().current_scene,
+		global_position,
+		impulse,
+		shirt,
+		pants,
+		Color(0.86, 0.66, 0.48),
+		5.0 if is_lethal else 2.8,
+		false,
+		func(final_pos: Vector3):
+			if not is_instance_valid(self): return
+			if is_lethal or health <= 0.0:
+				var launch := Vector3(randf_range(-8.0, 8.0), 9.5, randf_range(-8.0, 8.0))
+	if not is_ragdolled:
+		launch_ragdoll(launch)
+	else:
+		queue_free()
+			else:
+				is_ragdolled = false
+				global_position = final_pos + Vector3(0.0, 0.55, 0.0)
+				visible = true
+				if has_node("CollisionShape3D"): $CollisionShape3D.disabled = false
+				state = "FLEE_ROLL"
+				flee_roll_timer = 0.9
+	)
 
 func die() -> void:
 	for p in get_tree().get_nodes_in_group("player"):
