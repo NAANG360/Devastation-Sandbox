@@ -145,16 +145,34 @@ jobs:
           mkdir -p .godot
           KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
           KEYSTORE_B64="${{ secrets.ANDROID_KEYSTORE_BASE64 }}"
-          KEYSTORE_PASS="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
-          KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
+          KEYSTORE_PASS="$(printf '%s' "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" | tr -d '\r\n')"
+          KEY_ALIAS="$(printf '%s' "${{ secrets.ANDROID_KEY_ALIAS }}" | tr -d '\r\n' | xargs)"
           if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then
             echo "::error::Missing required permanent release keystore secrets! Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS in Repo Settings -> Secrets and variables -> Actions."
             exit 1
           fi
           echo "::add-mask::$KEYSTORE_PASS"
-          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_PATH"
+          if ! printf '%s' "$KEYSTORE_B64" | tr -d '\r\n \t' | base64 -d > "$KEYSTORE_PATH"; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid base64! Re-run 'base64 -w 0 devastation-release.keystore' and paste the full output."
+            exit 1
+          fi
           test -s "$KEYSTORE_PATH"
-          keytool -list -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASS" >/dev/null
+          if ! KT_OUT="$(keytool -list -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASS" 2>&1)"; then
+            echo "keytool check for configured alias failed: $KT_OUT"
+            if ALL_OUT="$(keytool -list -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASS" 2>&1)"; then
+              DETECTED_ALIAS="$(printf '%s\n' "$ALL_OUT" | awk -F',' '/PrivateKeyEntry/{print $1; exit}' | xargs)"
+              if [ -n "$DETECTED_ALIAS" ]; then
+                echo "::warning::Configured ANDROID_KEY_ALIAS did not match keystore; auto-using keystore PrivateKeyEntry alias '$DETECTED_ALIAS'."
+                KEY_ALIAS="$DETECTED_ALIAS"
+              else
+                echo "::error::Keystore opened, but no PrivateKeyEntry alias was found: $ALL_OUT"
+                exit 1
+              fi
+            else
+              echo "::error::Failed to open release keystore (wrong ANDROID_KEYSTORE_PASSWORD or corrupt ANDROID_KEYSTORE_BASE64): $ALL_OUT"
+              exit 1
+            fi
+          fi
           python3 - <<'PY'
           ep = open("export_presets.cfg").read()
           ep = ep.replace("encrypt_pck=false", "encrypt_pck=true")
@@ -231,7 +249,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /home/runner/.cache/godot-enc-windows
-          key: godot-enc-windows-${{ env.GODOT_VERSION }}-${{ steps.aes.outputs.key_hash }}-v1
+          key: godot-enc-windows-${{ env.GODOT_VERSION }}-${{ steps.aes.outputs.key_hash }}-v2
 
       - name: Cross-compile custom AES-256 stripped Windows x86_64 template (if cache miss)
         if: steps.cache-enc-win.outputs.cache-hit != 'true'
@@ -245,7 +263,7 @@ jobs:
             optimize=size lto=full debug_symbols=no deprecated=no \
             use_mingw=yes d3d12=no -j"$(nproc)"
           EXE="$(find bin -maxdepth 1 -type f -name 'godot.windows.template_release.x86_64*.exe' | head -n 1)"
-          x86_64-w64-mingw32-strip --strip-all "$EXE"
+          # Keep PE pck section intact for Godot embed_pck (scons already uses debug_symbols=no)
           cp -f "$EXE" /home/runner/.cache/godot-enc-windows/windows_release_x86_64.exe
           rm -rf "$RUNNER_TEMP/godot-src"
 

@@ -3,9 +3,12 @@ name: Godot Android Gradle Build
 on:
   push:
     branches: [main]
-    paths:
-      - '**'
-      - '.github/workflows/android-gradle-build.yml'
+    paths-ignore:
+      - 'tools/**'
+      - 'docs/**'
+      - '.github/workflows/store-assets.yml'
+      - '.github/workflows/encrypted-release-build.yml'
+      - '**/*.md'
   workflow_dispatch:
 
 permissions:
