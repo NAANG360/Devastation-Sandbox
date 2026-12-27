@@ -88,7 +88,7 @@ func _build_uniform_phone() -> void:
 	phone_frame.offset_top = -(PHONE_H + 22.0)
 	phone_frame.offset_bottom = -22.0
 	phone_frame.clip_contents = true
-	phone_frame.add_theme_stylebox_override("panel", _make_style(Color(0.09, 0.10, 0.11, 0.97), 10, Color(0.24, 0.26, 0.29, 1.0), 2))
+	phone_frame.add_theme_stylebox_override("panel", _make_style(Color(0.14, 0.15, 0.17, 0.96), 6, Color(0.28, 0.30, 0.34, 1.0), 1))
 	add_child(phone_frame)
 
 	var root_vbox := VBoxContainer.new()
@@ -119,7 +119,7 @@ func _build_uniform_phone() -> void:
 	screen_stack.add_child(home_screen)
 
 	var home_title := Label.new()
-	home_title.text = "SANDBOX PHONE"
+	home_title.text = "Phone"
 	home_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	home_title.add_theme_font_size_override("font_size", 16)
 	home_title.add_theme_color_override("font_color", Color(0.95, 0.96, 1.0))
@@ -173,9 +173,9 @@ func _build_uniform_phone() -> void:
 		var col := Color(0.18, 0.20, 0.28)
 		if key == "CALL": col = Color(0.12, 0.68, 0.24)
 		elif key == "CLR": col = Color(0.82, 0.18, 0.18)
-		btn.add_theme_stylebox_override("normal", _make_style(col, 14))
-		btn.add_theme_stylebox_override("hover", _make_style(col.lightened(0.15), 14))
-		btn.add_theme_stylebox_override("pressed", _make_style(col.darkened(0.15), 14))
+		btn.add_theme_stylebox_override("normal", _make_style(col, 4))
+		btn.add_theme_stylebox_override("hover", _make_style(col.lightened(0.15), 4))
+		btn.add_theme_stylebox_override("pressed", _make_style(col.darkened(0.15), 4))
 		if key == "CALL": btn.pressed.connect(_on_call_pressed)
 		elif key == "CLR": btn.pressed.connect(_on_clear_pressed)
 		else: btn.pressed.connect(_on_numpad_pressed.bind(key))
@@ -237,12 +237,12 @@ func _build_uniform_phone() -> void:
 	screen_stack.add_child(mods_screen)
 
 	var import_btn := Button.new()
-	import_btn.text = "+ Import Mod (.bussidmod / .glb)"
+	import_btn.text = "Import Vehicle Mod"
 	import_btn.custom_minimum_size = Vector2(0, 38)
 	import_btn.focus_mode = Control.FOCUS_NONE
 	import_btn.add_theme_font_size_override("font_size", 12)
-	import_btn.add_theme_stylebox_override("normal", _make_style(Color(0.14, 0.62, 0.32), 10))
-	import_btn.add_theme_stylebox_override("hover", _make_style(Color(0.20, 0.74, 0.40), 10))
+	import_btn.add_theme_stylebox_override("normal", _make_style(Color(0.18, 0.48, 0.28), 4))
+	import_btn.add_theme_stylebox_override("hover", _make_style(Color(0.22, 0.56, 0.34), 4))
 	import_btn.pressed.connect(_on_import_mod_pressed)
 	mods_screen.add_child(import_btn)
 
@@ -277,7 +277,7 @@ func _build_uniform_phone() -> void:
 	screen_stack.add_child(powers_screen)
 
 	var p_lbl := Label.new()
-	p_lbl.text = "SANDBOX TOOLS"
+	p_lbl.text = "Tools"
 	p_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p_lbl.add_theme_font_size_override("font_size", 14)
 	powers_screen.add_child(p_lbl)
@@ -312,7 +312,7 @@ func _build_uniform_phone() -> void:
 	home_btn.text = "Home"
 	home_btn.custom_minimum_size = Vector2(0, 38)
 	home_btn.focus_mode = Control.FOCUS_NONE
-	home_btn.add_theme_stylebox_override("normal", _make_style(Color(0.16, 0.17, 0.24), 12))
+	home_btn.add_theme_stylebox_override("normal", _make_style(Color(0.20, 0.22, 0.26), 4))
 	home_btn.pressed.connect(_go_to_home)
 	root_vbox.add_child(home_btn)
 
@@ -535,8 +535,8 @@ func _rebuild_garage_list() -> void:
 		vb.focus_mode = Control.FOCUS_NONE
 		var is_plane: bool = str(item["type"]) == "plane"
 		var bcol := Color(0.16, 0.34, 0.72) if is_plane else Color(0.24, 0.18, 0.56)
-		vb.add_theme_stylebox_override("normal", _make_style(bcol, 10))
-		vb.add_theme_stylebox_override("hover", _make_style(bcol.lightened(0.16), 10))
+		vb.add_theme_stylebox_override("normal", _make_style(bcol, 4))
+		vb.add_theme_stylebox_override("hover", _make_style(bcol.lightened(0.16), 4))
 		vb.pressed.connect(_spawn_garage_item.bind(item))
 		garage_vbox.add_child(vb)
 
@@ -552,8 +552,8 @@ func _rebuild_garage_list() -> void:
 			mb.custom_minimum_size = Vector2(228, 36)
 			mb.focus_mode = Control.FOCUS_NONE
 			var mcol := Color(0.84, 0.32, 0.12)
-			mb.add_theme_stylebox_override("normal", _make_style(mcol, 10))
-			mb.add_theme_stylebox_override("hover", _make_style(mcol.lightened(0.16), 10))
+			mb.add_theme_stylebox_override("normal", _make_style(mcol, 4))
+			mb.add_theme_stylebox_override("hover", _make_style(mcol.lightened(0.16), 4))
 			mb.pressed.connect(_spawn_mod_by_code.bind(mcode))
 			garage_vbox.add_child(mb)
 

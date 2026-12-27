@@ -46,7 +46,7 @@ func _attach_to_existing_minimap():
 func _build_ui():
 	# Fallback compact button ONLY if the scene's minimap control isn't found
 	minimap_tap_btn = Button.new()
-	minimap_tap_btn.text = "MAP"
+	minimap_tap_btn.text = "Map"
 	minimap_tap_btn.focus_mode = Control.FOCUS_NONE
 	minimap_tap_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	minimap_tap_btn.offset_left = -76
@@ -74,10 +74,10 @@ func _build_ui():
 	overlay.offset_bottom = -22
 	overlay.visible = false
 	var obg := StyleBoxFlat.new()
-	obg.bg_color = Color(0.11, 0.11, 0.12, 0.97)
+	obg.bg_color = Color(0.15, 0.16, 0.18, 0.96)
 	obg.border_color = Color(0.32, 0.32, 0.36)
 	obg.set_border_width_all(2)
-	obg.set_corner_radius_all(6)
+	obg.set_corner_radius_all(4)
 	obg.content_margin_left = 14
 	obg.content_margin_right = 14
 	obg.content_margin_top = 12
@@ -93,7 +93,7 @@ func _build_ui():
 	root_v.add_child(top_h)
 
 	var title := Label.new()
-	title.text = "CITY MAP"
+	title.text = "City Map"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 18)
 	title.add_theme_color_override("font_color", Color(0.95, 0.93, 0.88))

@@ -142,7 +142,7 @@ func _build_ui():
 	v.add_child(row1)
 
 	chaos_label = Label.new()
-	chaos_label.text = "🔥 CHAOS: 0"
+	chaos_label.text = "Chaos: 0"
 	chaos_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chaos_label.add_theme_font_size_override("font_size", 18)
 	chaos_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.5))
@@ -248,7 +248,7 @@ func _build_ui():
 	add_child(hitmarker_label)
 
 	# --- OVERDRIVE ACTIVATION BUTTON (Appears when meter hits 100%) ---
-	overdrive_btn = _make_action_button("⚡ OVERDRIVE!", Color(0.95, 0.65, 0.05))
+	overdrive_btn = _make_action_button("Overdrive", Color(0.95, 0.65, 0.05))
 	overdrive_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	overdrive_btn.offset_left = 14
 	overdrive_btn.offset_top = 124
@@ -1071,7 +1071,7 @@ func _on_grapple_pressed():
 	q.exclude = [player.get_rid()]
 	var hit: Dictionary = space_state.intersect_ray(q)
 	if not hit or not hit.has("position"):
-		show_popup("🪝 AIM AT A BUILDING OR CAR!", Color(0.7, 0.9, 1.0))
+		show_popup("Aim at a building or car", Color(0.7, 0.9, 1.0))
 		return
 
 	grapple_target = hit["position"] as Vector3

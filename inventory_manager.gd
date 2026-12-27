@@ -213,10 +213,10 @@ func _build_ui() -> void:
 	ui_panel.offset_bottom = 205
 	ui_panel.visible = false
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.09, 0.10, 0.11, 0.96)
+	st.bg_color = Color(0.15, 0.16, 0.18, 0.96)
 	st.border_color = Color(0.30, 0.32, 0.36, 1.0)
 	st.set_border_width_all(2)
-	st.set_corner_radius_all(6)
+	st.set_corner_radius_all(4)
 	st.content_margin_left = 14
 	st.content_margin_right = 14
 	st.content_margin_top = 12
@@ -231,7 +231,7 @@ func _build_ui() -> void:
 	var hdr := HBoxContainer.new()
 	vbox.add_child(hdr)
 	var title := Label.new()
-	title.text = "INVENTORY & GEAR"
+	title.text = "Inventory"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 16)
 	title.add_theme_color_override("font_color", Color(0.94, 0.94, 0.92))
@@ -283,7 +283,7 @@ func _refresh_ui() -> void:
 	if not is_instance_valid(list_vbox):
 		return
 	var def_pct: int = int(round((1.0 - get_armor_damage_multiplier()) * 100.0))
-	stats_lbl.text = "Funds: %s  |  Armor Reduction: %d%%  |  Bonus HP: +%d" % [get_cash_display(), def_pct, int(get_armor_bonus_hp())]
+	stats_lbl.text = "Money: %s   Armor: %d%%   Bonus HP: +%d" % [get_cash_display(), def_pct, int(get_armor_bonus_hp())]
 	for c in list_vbox.get_children():
 		c.queue_free()
 	if items.is_empty():
@@ -302,7 +302,7 @@ func _refresh_ui() -> void:
 		list_vbox.add_child(row)
 
 		var lbl := Label.new()
-		lbl.text = "%s x%d — %s" % [str(def["name"]), cnt, str(def["desc"])]
+		lbl.text = "%s (x%d): %s" % [str(def["name"]), cnt, str(def["desc"])]
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.add_theme_font_size_override("font_size", 12)
@@ -320,7 +320,7 @@ func _refresh_ui() -> void:
 			row.add_child(eb)
 		elif str(id) == "sovereign_seal":
 			var ub := Button.new()
-			ub.text = "UNLEASH"
+			ub.text = "Use"
 			ub.custom_minimum_size = Vector2(82, 30)
 			ub.focus_mode = Control.FOCUS_NONE
 			ub.pressed.connect(_use_sovereign_seal)

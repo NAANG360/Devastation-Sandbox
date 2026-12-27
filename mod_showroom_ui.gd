@@ -42,10 +42,10 @@ func _build_ui() -> void:
 	panel.offset_bottom = -28
 	panel.visible = false
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.08, 0.09, 0.10, 0.97)
+	bg.bg_color = Color(0.15, 0.16, 0.18, 0.96)
 	bg.border_color = Color(0.28, 0.30, 0.34, 1.0)
 	bg.set_border_width_all(2)
-	bg.set_corner_radius_all(8)
+	bg.set_corner_radius_all(4)
 	bg.content_margin_left = 16
 	bg.content_margin_right = 16
 	bg.content_margin_top = 14
@@ -61,7 +61,7 @@ func _build_ui() -> void:
 	var top := HBoxContainer.new()
 	root_v.add_child(top)
 	var title := Label.new()
-	title.text = "VEHICLE MOD GARAGE  —  BUSSID / .DMOD / .GLB"
+	title.text = "Mod Garage"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 16)
 	title.add_theme_color_override("font_color", Color(0.95, 0.95, 0.93))
@@ -86,14 +86,14 @@ func _build_ui() -> void:
 	split.add_child(left)
 
 	var imp_mod := Button.new()
-	imp_mod.text = "+ Import Vehicle Mod (.bussidmod / .glb)"
+	imp_mod.text = "Import Vehicle Mod"
 	imp_mod.custom_minimum_size = Vector2(0, 38)
 	imp_mod.focus_mode = Control.FOCUS_NONE
 	imp_mod.pressed.connect(_on_import_mod)
 	left.add_child(imp_mod)
 
 	var imp_liv := Button.new()
-	imp_liv.text = "+ Apply Livery Texture (.png / .jpg)"
+	imp_liv.text = "Apply Livery Image"
 	imp_liv.custom_minimum_size = Vector2(0, 34)
 	imp_liv.focus_mode = Control.FOCUS_NONE
 	imp_liv.pressed.connect(_on_import_livery)
@@ -152,7 +152,7 @@ func _build_ui() -> void:
 	info_lbl.text = "No vehicle selected"
 	info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info_lbl.add_theme_font_size_override("font_size", 13)
-	info_lbl.add_theme_color_override("font_color", Color(0.92, 0.86, 0.62))
+	info_lbl.add_theme_color_override("font_color", Color(0.92, 0.93, 0.95))
 	right.add_child(info_lbl)
 
 func _build_3d_pedestal_stage() -> void:
@@ -212,9 +212,9 @@ func _build_3d_pedestal_stage() -> void:
 	tm.outer_radius = 4.48
 	ring.mesh = tm
 	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color(0.92, 0.68, 0.22)
+	rmat.albedo_color = Color(0.72, 0.74, 0.78)
 	rmat.emission_enabled = true
-	rmat.emission = Color(0.92, 0.68, 0.22)
+	rmat.emission = Color(0.55, 0.58, 0.64)
 	rmat.emission_energy_multiplier = 1.6
 	ring.material_override = rmat
 	ring.position = Vector3(0.0, 0.01, 0.0)
@@ -293,7 +293,7 @@ func _select_mod(code: String) -> void:
 	var nm: String = str(entry.get("name", "Mod"))
 	var auth: String = str(entry.get("author", "Community"))
 	var liv: String = " | Custom Livery" if not str(entry.get("livery_path", "")).is_empty() else ""
-	info_lbl.text = "%s  by %s  —  Phone Dial: #%s%s" % [nm, auth, code, liv]
+	info_lbl.text = "%s by %s (Dial #%s)%s" % [nm, auth, code, liv]
 
 func _on_import_mod() -> void:
 	var filters := PackedStringArray(["*.bussidmod,*.bussidvehicle,*.dmod,*.glb,*.gltf,*.zip ; Vehicle Mods"])

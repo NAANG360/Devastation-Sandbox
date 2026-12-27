@@ -724,13 +724,13 @@ func _build_mod_showroom_button() -> void:
 	btn.offset_top = -88.0
 	btn.offset_bottom = -20.0
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.text = "MODS"
+	btn.text = "Mods"
 	btn.tooltip_text = "Open Vehicle Mod Garage (BUSSID / .dmod / .glb)"
 	btn.add_theme_font_size_override("font_size", 11)
 	btn.add_theme_color_override("font_color", Color(0.95, 0.95, 0.92))
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.11, 0.12, 0.14, 0.94)
-	st.border_color = Color(0.88, 0.64, 0.22, 0.95)
+	st.bg_color = Color(0.16, 0.17, 0.19, 0.94)
+	st.border_color = Color(0.45, 0.48, 0.54, 0.95)
 	st.set_border_width_all(2)
 	st.set_corner_radius_all(34)
 	btn.add_theme_stylebox_override("normal", st)

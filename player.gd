@@ -2227,15 +2227,15 @@ func _play_aura_clap_animation(orb_target: Vector3, title: String, bar_col: Colo
 	tw.tween_callback(hands.queue_free)
 
 func trigger_sovereign_seal_cataclysm() -> void:
-	WorldBossManager.show_attack_bar("OWNER'S SOVEREIGN CATACLYSM", 7.0, Color(1.0, 0.78, 0.12))
+	WorldBossManager.show_attack_bar("Sovereign Cataclysm", 7.0, Color(1.0, 0.78, 0.12))
 	var fwd := -global_transform.basis.z.normalized()
 	var drop_pos := global_position + fwd * 22.0 + Vector3(0.0, 26.0, 0.0)
-	_play_aura_clap_animation(drop_pos, "OWNER'S SOVEREIGN CATACLYSM", Color(1.0, 0.72, 0.12))
+	_play_aura_clap_animation(drop_pos, "Sovereign Cataclysm", Color(1.0, 0.72, 0.12))
 	rpc("rpc_spawn_chibaku", drop_pos)
 	rpc("rpc_spawn_meteor", global_position + fwd * 26.0 + Vector3(0.0, 55.0, 0.0))
 
 func rpc_spawn_chibaku(drop_pos: Vector3):
-	_play_aura_clap_animation(drop_pos, "CHIBAKU TENSEI // PLANETARY DEVASTATION", Color(0.58, 0.14, 0.96))
+	_play_aura_clap_animation(drop_pos, "Chibaku Tensei", Color(0.58, 0.14, 0.96))
 	if push_sound: push_sound.play()
 	if chibaku_btn and is_multiplayer_authority(): chibaku_btn.text = "[4] Drop Chibaku"
 	active_chibaku_area = Area3D.new()
@@ -2479,7 +2479,7 @@ func _btn_meteor():
 
 @rpc("any_peer", "call_local")
 func rpc_spawn_meteor(drop_pos: Vector3):
-	WorldBossManager.show_attack_bar("TENGAI SHINSEI // HEAVENLY METEOR", 5.0, Color(1.0, 0.36, 0.08))
+	WorldBossManager.show_attack_bar("Tengai Shinsei", 5.0, Color(1.0, 0.36, 0.08))
 	if push_sound: push_sound.play()
 	if meteor_scene:
 		var m = meteor_scene.instantiate()

@@ -59,7 +59,7 @@ func _ready():
 	glitch_text.offset_bottom = 36
 	glitch_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	glitch_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	glitch_text.text = "REALITY DESYNC // NO-CLIPPING..."
+	glitch_text.text = "SIGNAL LOST"
 	glitch_text.add_theme_font_size_override("font_size", 24)
 	glitch_text.add_theme_color_override("font_color", Color(1.0, 0.96, 0.55))
 	glitch_text.add_theme_color_override("font_outline_color", Color.BLACK)
