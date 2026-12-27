@@ -19,6 +19,9 @@ run/max_fps=256
 boot_splash/bg_color=Color(0, 0, 0, 1)
 config/icon="uid://csidp8snjdqyt"
 boot_splash/image="uid://d4bq0pmfgj873"
+boot_splash/show_image=true
+boot_splash/fullsize=true
+boot_splash/use_filter=true
 
 [audio]
 

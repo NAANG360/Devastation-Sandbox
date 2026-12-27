@@ -1,0 +1,293 @@
+name: Hardened Encrypted Release Build (Android + Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: encrypted-release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.7.1
+  GODOT_TAG: 4.7.1-stable
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+  ANDROID_NDK_ROOT: /usr/local/lib/android/sdk/ndk/27.2.12479018
+
+jobs:
+  android-encrypted-release:
+    name: Android Encrypted Release APK (AES-256 + LTO + R8 + Stripped)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Checkout project and Git LFS assets
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Resolve AES-256 encryption key
+        id: aes
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY="${{ secrets.GODOT_AES256_KEY }}"
+          if [ -z "$KEY" ]; then
+            echo "::warning::GODOT_AES256_KEY secret not set; generating a one-time 256-bit key for this build."
+            KEY="$(openssl rand -hex 32)"
+          fi
+          if ! [[ "$KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
+            echo "::error::GODOT_AES256_KEY must be exactly 64 hex characters (32 bytes / 256-bit)."
+            exit 1
+          fi
+          echo "::add-mask::$KEY"
+          echo "SCRIPT_AES256_ENCRYPTION_KEY=$KEY" >> "$GITHUB_ENV"
+          KEY_HASH="$(printf '%s' "$KEY" | sha256sum | cut -c1-16)"
+          echo "key_hash=$KEY_HASH" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK / NDK 27 & SCons
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq scons pkg-config python3-pip zip unzip
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
+          MISSING=()
+          [ -d "$ANDROID_HOME/platform-tools" ] || MISSING+=("platform-tools")
+          [ -d "$ANDROID_HOME/platforms/android-35" ] || MISSING+=("platforms;android-35")
+          [ -d "$ANDROID_HOME/build-tools/35.0.0" ] || MISSING+=("build-tools;35.0.0")
+          [ -d "$ANDROID_NDK_ROOT" ] || MISSING+=("ndk;27.2.12479018")
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+            "$SDKMANAGER" --install "${MISSING[@]}"
+          fi
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Cache custom AES-256 encrypted Android template
+        id: cache-enc-android
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.cache/godot-enc-android
+          key: godot-enc-android-${{ env.GODOT_VERSION }}-${{ steps.aes.outputs.key_hash }}-v1
+
+      - name: Compile custom AES-256 stripped Android arm64 template (if cache miss)
+        if: steps.cache-enc-android.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /home/runner/.cache/godot-enc-android
+          git clone --depth 1 --branch "$GODOT_TAG" https://github.com/godotengine/godot.git "$RUNNER_TEMP/godot-src"
+          cd "$RUNNER_TEMP/godot-src"
+          scons platform=android arch=arm64 target=template_release \
+            optimize=size lto=full debug_symbols=no deprecated=no \
+            generate_apk=no -j"$(nproc)"
+          cd platform/android/java
+          ./gradlew generateGodotTemplates --no-daemon
+          cp -f "$RUNNER_TEMP/godot-src/bin/android_source.zip" /home/runner/.cache/godot-enc-android/android_source.zip
+          rm -rf "$RUNNER_TEMP/godot-src"
+
+      - name: Install Godot editor & extract encrypted Android Gradle template
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/godot-bin" "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          curl -fL --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_linux.x86_64.zip" \
+            -o "$RUNNER_TEMP/godot.zip"
+          unzip -q -o "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          GODOT_BIN="$(find "$RUNNER_TEMP/godot-bin" -maxdepth 1 -type f -iname 'Godot*' | head -n 1)"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+
+          mkdir -p android/build
+          unzip -q -o /home/runner/.cache/godot-enc-android/android_source.zip -d android/build
+          chmod +x android/build/gradlew
+
+      - name: Enable R8 obfuscation, resource shrinking & native compression in Gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > android/build/proguard-rules-hardened.pro <<'EOF'
+          -keep class org.godotengine.** { *; }
+          -keep class com.poingstudios.** { *; }
+          -keep class com.google.android.gms.ads.** { *; }
+          -dontwarn org.godotengine.**
+          -dontwarn com.google.android.gms.**
+          -repackageclasses 'o'
+          -allowaccessmodification
+          EOF
+          python3 - <<'PY'
+          p = "android/build/build.gradle"
+          s = open(p).read()
+          if "proguard-rules-hardened.pro" not in s and "buildTypes {" in s:
+              s = s.replace(
+                  "release {",
+                  "release {\n            minifyEnabled true\n            shrinkResources true\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules-hardened.pro'",
+                  1
+              )
+              open(p, "w").write(s)
+          PY
+
+      - name: Enable full AES-256 PCK + Directory encryption & release keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .godot
+          KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+          KEYSTORE_PASS="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+          KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$KEYSTORE_PATH"
+          else
+            KEYSTORE_PASS="dsbx_release_pass_99"
+            KEY_ALIAS="dsbx_release"
+            keytool -genkeypair -v -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KEYSTORE_PASS" -keypass "$KEYSTORE_PASS" \
+              -dname "CN=NAANG360, OU=Games, O=NAANG360, L=Patna, ST=Bihar, C=IN"
+          fi
+          python3 - <<'PY'
+          ep = open("export_presets.cfg").read()
+          ep = ep.replace("encrypt_pck=false", "encrypt_pck=true")
+          ep = ep.replace("encrypt_directory=false", "encrypt_directory=true")
+          ep = ep.replace("gradle_build/compress_native_libraries=false", "gradle_build/compress_native_libraries=true")
+          open("export_presets.cfg", "w").write(ep)
+          PY
+          cat > .godot/export_credentials.cfg <<EOF
+          [preset.0]
+
+          script_encryption_key="${SCRIPT_AES256_ENCRYPTION_KEY}"
+
+          [preset.0.options]
+
+          keystore/release="${KEYSTORE_PATH}"
+          keystore/release_user="${KEY_ALIAS}"
+          keystore/release_password="${KEYSTORE_PASS}"
+          EOF
+
+      - name: Import & Export Encrypted Android Release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          "$GODOT_BIN" --headless --editor --path "$GITHUB_WORKSPACE" --import
+          "$GODOT_BIN" --headless --path "$GITHUB_WORKSPACE" \
+            --export-release "Devastation Sandbox" \
+            "artifacts/DevastationSandbox-v0.70.0-android-ENCRYPTED-RELEASE.apk" 2>&1 | tee "$RUNNER_TEMP/export.log"
+          test -s artifacts/DevastationSandbox-v0.70.0-android-ENCRYPTED-RELEASE.apk
+          ls -lh artifacts/DevastationSandbox-v0.70.0-android-ENCRYPTED-RELEASE.apk
+
+      - name: Upload Encrypted Android Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevastationSandbox-v0.70.0-android-ENCRYPTED-RELEASE
+          path: artifacts/DevastationSandbox-v0.70.0-android-ENCRYPTED-RELEASE.apk
+          retention-days: 30
+
+  windows-encrypted-release:
+    name: Windows Encrypted Release EXE (AES-256 + LTO + Embedded PCK)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Checkout project and Git LFS assets
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Resolve AES-256 encryption key
+        id: aes
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY="${{ secrets.GODOT_AES256_KEY }}"
+          if [ -z "$KEY" ]; then
+            KEY="$(openssl rand -hex 32)"
+          fi
+          echo "::add-mask::$KEY"
+          echo "SCRIPT_AES256_ENCRYPTION_KEY=$KEY" >> "$GITHUB_ENV"
+          KEY_HASH="$(printf '%s' "$KEY" | sha256sum | cut -c1-16)"
+          echo "key_hash=$KEY_HASH" >> "$GITHUB_OUTPUT"
+
+      - name: Install MinGW-w64 & SCons
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq scons mingw-w64 pkg-config zip unzip
+          sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
+          sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+
+      - name: Cache custom AES-256 encrypted Windows template
+        id: cache-enc-win
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.cache/godot-enc-windows
+          key: godot-enc-windows-${{ env.GODOT_VERSION }}-${{ steps.aes.outputs.key_hash }}-v1
+
+      - name: Cross-compile custom AES-256 stripped Windows x86_64 template (if cache miss)
+        if: steps.cache-enc-win.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /home/runner/.cache/godot-enc-windows
+          git clone --depth 1 --branch "$GODOT_TAG" https://github.com/godotengine/godot.git "$RUNNER_TEMP/godot-src"
+          cd "$RUNNER_TEMP/godot-src"
+          scons platform=windows arch=x86_64 target=template_release \
+            optimize=size lto=full debug_symbols=no deprecated=no \
+            use_mingw=yes -j"$(nproc)"
+          EXE="$(find bin -maxdepth 1 -type f -name 'godot.windows.template_release.x86_64*.exe' | head -n 1)"
+          x86_64-w64-mingw32-strip --strip-all "$EXE"
+          cp -f "$EXE" /home/runner/.cache/godot-enc-windows/windows_release_x86_64.exe
+          rm -rf "$RUNNER_TEMP/godot-src"
+
+      - name: Export Encrypted Single-File Windows Release EXE
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/godot-bin" "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable" artifacts .godot
+          curl -fL --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_linux.x86_64.zip" \
+            -o "$RUNNER_TEMP/godot.zip"
+          unzip -q -o "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          GODOT_BIN="$(find "$RUNNER_TEMP/godot-bin" -maxdepth 1 -type f -iname 'Godot*' | head -n 1)"
+          chmod +x "$GODOT_BIN"
+          cp -f /home/runner/.cache/godot-enc-windows/windows_release_x86_64.exe \
+            "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/windows_release_x86_64.exe"
+
+          python3 - <<'PY'
+          ep = open("export_presets.cfg").read()
+          ep = ep.replace("encrypt_pck=false", "encrypt_pck=true")
+          ep = ep.replace("encrypt_directory=false", "encrypt_directory=true")
+          open("export_presets.cfg", "w").write(ep)
+          PY
+
+          cat > .godot/export_credentials.cfg <<EOF
+          [preset.2]
+
+          script_encryption_key="${SCRIPT_AES256_ENCRYPTION_KEY}"
+          EOF
+
+          "$GODOT_BIN" --headless --editor --path "$GITHUB_WORKSPACE" --import
+          "$GODOT_BIN" --headless --path "$GITHUB_WORKSPACE" \
+            --export-release "Devastation Sandbox Windows" \
+            "artifacts/DevastationSandbox.exe"
+          cd artifacts && zip -9 DevastationSandbox-v0.70.0-windows-ENCRYPTED.zip DevastationSandbox.exe
+          ls -lh DevastationSandbox-v0.70.0-windows-ENCRYPTED.zip
+
+      - name: Upload Encrypted Windows Release ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevastationSandbox-v0.70.0-windows-ENCRYPTED
+          path: artifacts/DevastationSandbox-v0.70.0-windows-ENCRYPTED.zip
+          retention-days: 30
