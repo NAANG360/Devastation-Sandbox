@@ -162,6 +162,7 @@ func _ready():
 	
 	_setup_lobby_list()
 	_build_gift_button()
+	_build_mod_showroom_button()
 
 func _input(event):
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -395,6 +396,7 @@ func _remove_player(id: int):
 		p.queue_free()
 
 func _transition_to_game():
+	if is_instance_valid(mod_icon_layer): mod_icon_layer.visible = false
 	if left_menu_panel: left_menu_panel.hide()
 	if settings_btn: settings_btn.hide()
 	if settings_panel: settings_panel.hide()
@@ -699,3 +701,44 @@ func _execute_car_spawn(player_id: int, car_path: String):
 func _exit_tree():
 	if udp_peer:
 		udp_peer.close()
+
+var mod_showroom_ui: ModShowroomUI = null
+var mod_icon_layer: CanvasLayer = null
+
+func _build_mod_showroom_button() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	mod_showroom_ui = ModShowroomUI.new()
+	mod_showroom_ui.name = "ModShowroomUI"
+	add_child(mod_showroom_ui)
+
+	mod_icon_layer = CanvasLayer.new()
+	mod_icon_layer.layer = 62
+	add_child(mod_icon_layer)
+
+	var btn := Button.new()
+	btn.name = "ModShowroomIconBtn"
+	btn.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	btn.offset_left = 20.0
+	btn.offset_right = 88.0
+	btn.offset_top = -88.0
+	btn.offset_bottom = -20.0
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.text = "MODS"
+	btn.tooltip_text = "Open Vehicle Mod Garage (BUSSID / .dmod / .glb)"
+	btn.add_theme_font_size_override("font_size", 11)
+	btn.add_theme_color_override("font_color", Color(0.95, 0.95, 0.92))
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.11, 0.12, 0.14, 0.94)
+	st.border_color = Color(0.88, 0.64, 0.22, 0.95)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(34)
+	btn.add_theme_stylebox_override("normal", st)
+	var hov := st.duplicate() as StyleBoxFlat
+	hov.bg_color = Color(0.18, 0.20, 0.24, 0.98)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.pressed.connect(func():
+		if is_instance_valid(mod_showroom_ui):
+			mod_showroom_ui.toggle_showroom()
+	)
+	mod_icon_layer.add_child(btn)

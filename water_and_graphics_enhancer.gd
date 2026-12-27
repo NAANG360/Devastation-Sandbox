@@ -11,11 +11,11 @@ const WATER_SHADER_CODE := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx;
 
-uniform vec4 deep_color : source_color = vec4(0.02, 0.22, 0.48, 0.92);
-uniform vec4 shallow_color : source_color = vec4(0.08, 0.64, 0.82, 0.86);
-uniform vec4 foam_color : source_color = vec4(0.92, 0.98, 1.0, 0.95);
-uniform float wave_speed = 1.35;
-uniform float wave_height = 0.42;
+uniform vec4 deep_color : source_color = vec4(0.01, 0.14, 0.34, 0.94);
+uniform vec4 shallow_color : source_color = vec4(0.04, 0.56, 0.72, 0.86);
+uniform vec4 foam_color : source_color = vec4(0.95, 0.99, 1.0, 0.96);
+uniform float wave_speed = 1.25;
+uniform float wave_height = 0.48;
 
 varying float v_crest;
 varying vec3 v_world_pos;
@@ -23,32 +23,37 @@ varying vec3 v_world_pos;
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float t = TIME * wave_speed;
-	float w1 = sin(wp.x * 0.14 + t * 1.15) * cos(wp.z * 0.11 + t * 0.85);
-	float w2 = sin((wp.x * 0.27 - wp.z * 0.21) + t * 1.75) * 0.5;
-	float h = (w1 + w2) * wave_height;
+	float w1 = sin(wp.x * 0.12 + t * 1.1) * cos(wp.z * 0.09 + t * 0.8);
+	float w2 = sin((wp.x * 0.24 - wp.z * 0.19) + t * 1.65) * 0.52;
+	float w3 = cos((wp.x * 0.07 + wp.z * 0.31) - t * 1.35) * 0.30;
+	float h = (w1 + w2 + w3) * wave_height;
 	VERTEX.y += h;
-	v_crest = clamp((w1 + w2) * 0.5 + 0.5, 0.0, 1.0);
+	v_crest = clamp((w1 + w2 + w3) * 0.38 + 0.52, 0.0, 1.0);
 	v_world_pos = wp + vec3(0.0, h, 0.0);
 
-	// Analytical wave normal for crisp sunlight shimmer!
-	float dx = 0.14 * cos(wp.x * 0.14 + t * 1.15) * cos(wp.z * 0.11 + t * 0.85) + 0.135 * cos((wp.x * 0.27 - wp.z * 0.21) + t * 1.75);
-	float dz = -0.11 * sin(wp.x * 0.14 + t * 1.15) * sin(wp.z * 0.11 + t * 0.85) - 0.105 * cos((wp.x * 0.27 - wp.z * 0.21) + t * 1.75);
-	NORMAL = normalize(vec3(-dx * wave_height * 1.8, 1.0, -dz * wave_height * 1.8));
+	float dx = 0.12 * cos(wp.x * 0.12 + t * 1.1) * cos(wp.z * 0.09 + t * 0.8) + 0.125 * cos((wp.x * 0.24 - wp.z * 0.19) + t * 1.65);
+	float dz = -0.09 * sin(wp.x * 0.12 + t * 1.1) * sin(wp.z * 0.09 + t * 0.8) - 0.10 * cos((wp.x * 0.24 - wp.z * 0.19) + t * 1.65);
+	NORMAL = normalize(vec3(-dx * wave_height * 2.1, 1.0, -dz * wave_height * 2.1));
 }
 
 void fragment() {
-	float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.2);
-	float ripple = fract((v_world_pos.x + v_world_pos.z) * 0.08 + TIME * 0.18) - 0.5;
-	vec3 base_col = mix(deep_color.rgb, shallow_color.rgb, clamp(v_crest * 0.65 + fresnel * 0.55, 0.0, 1.0));
-	float foam_mask = smoothstep(0.76, 0.95, v_crest + ripple * 0.12);
-	vec3 final_col = mix(base_col, foam_color.rgb, foam_mask * 0.62);
-	final_col += vec3(0.18, 0.28, 0.36) * fresnel;
+	float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
+	// Dual scrolling caustic interference pattern
+	float c1 = sin(v_world_pos.x * 0.45 + TIME * 1.4) * sin(v_world_pos.z * 0.45 - TIME * 1.1);
+	float c2 = cos((v_world_pos.x - v_world_pos.z) * 0.32 + TIME * 1.7);
+	float caustic = smoothstep(0.45, 0.95, (c1 + c2) * 0.5 + 0.35);
+
+	vec3 base_col = mix(deep_color.rgb, shallow_color.rgb, clamp(v_crest * 0.62 + fresnel * 0.52, 0.0, 1.0));
+	base_col += vec3(0.06, 0.24, 0.30) * caustic * 0.55;
+	float foam_mask = smoothstep(0.74, 0.94, v_crest + caustic * 0.14);
+	vec3 final_col = mix(base_col, foam_color.rgb, foam_mask * 0.68);
+	final_col += vec3(0.24, 0.36, 0.48) * fresnel;
 
 	ALBEDO = final_col;
-	ROUGHNESS = mix(0.06, 0.28, foam_mask);
-	METALLIC = 0.22;
-	SPECULAR = 0.92;
-	ALPHA = mix(0.86, 0.97, clamp(fresnel + foam_mask, 0.0, 1.0));
+	ROUGHNESS = mix(0.04, 0.24, foam_mask);
+	METALLIC = 0.28;
+	SPECULAR = 0.96;
+	ALPHA = mix(0.84, 0.98, clamp(fresnel + foam_mask * 0.8, 0.0, 1.0));
 }
 """
 

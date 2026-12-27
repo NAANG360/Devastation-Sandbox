@@ -1009,6 +1009,9 @@ func _spawn_no_effect_text(custom_text: String = "NO EFFECT", text_color: Color 
 	tween.chain().tween_callback(label.queue_free)
 
 func take_damage(amount):
+	var inv_node: Node = get_node_or_null("/root/InventoryManager")
+	if is_instance_valid(inv_node) and inv_node.has_method("get_armor_damage_multiplier"):
+		amount *= float(inv_node.call("get_armor_damage_multiplier"))
 	if is_dashing: return 
 	rpc("rpc_take_damage", amount)
 
@@ -1053,6 +1056,10 @@ func rpc_take_damage(amount):
 		shake.tween_property(cam, "v_offset", 0.0, 0.05)
 	if current_health <= 0:
 		is_dead = true
+		if GlobalData.is_owner or get_tree().root.get_meta("is_owner", false):
+			var inv_d: Node = get_node_or_null("/root/InventoryManager")
+			if is_instance_valid(inv_d) and inv_d.has_method("spawn_owner_kill_drop") and get_parent():
+				inv_d.call("spawn_owner_kill_drop", global_position, get_parent())
 		is_on_fire = false 
 		if is_instance_valid(fire_visual): fire_visual.queue_free()
 		is_drowning = false
@@ -2160,7 +2167,75 @@ func rpc_drop_chibaku():
 		abilities.active_chibaku_core = null
 
 @rpc("any_peer", "call_local")
+func _play_aura_clap_animation(orb_target: Vector3, title: String, bar_col: Color) -> void:
+	WorldBossManager.show_attack_bar(title, 6.5, bar_col)
+	# Aura flare ring around player
+	var aura := MeshInstance3D.new()
+	var at := TorusMesh.new()
+	at.inner_radius = 1.2
+	at.outer_radius = 1.55
+	aura.mesh = at
+	var amat := StandardMaterial3D.new()
+	amat.albedo_color = bar_col
+	amat.emission_enabled = true
+	amat.emission = bar_col
+	amat.emission_energy_multiplier = 4.2
+	amat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	aura.material_override = amat
+	add_child(aura)
+	aura.position = Vector3(0.0, 0.35, 0.0)
+	var atw := create_tween().set_parallel(true)
+	atw.tween_property(aura, "scale", Vector3(4.5, 4.5, 4.5), 1.4)
+	atw.tween_property(amat, "albedo_color:a", 0.0, 1.4)
+	atw.chain().tween_callback(aura.queue_free)
+
+	# Two stylized chakra hands clapping together then separating to form the black gravity orb!
+	var hands := Node3D.new()
+	add_child(hands)
+	hands.position = Vector3(0.0, 1.35, -0.75)
+	var h_mat := StandardMaterial3D.new()
+	h_mat.albedo_color = bar_col.lightened(0.35)
+	h_mat.emission_enabled = true
+	h_mat.emission = bar_col
+	h_mat.emission_energy_multiplier = 3.0
+	var lh := MeshInstance3D.new()
+	var lbm := BoxMesh.new(); lbm.size = Vector3(0.18, 0.26, 0.28); lh.mesh = lbm; lh.material_override = h_mat
+	lh.position = Vector3(-0.65, 0.0, 0.0)
+	var rh := MeshInstance3D.new()
+	rh.mesh = lbm; rh.material_override = h_mat
+	rh.position = Vector3(0.65, 0.0, 0.0)
+	hands.add_child(lh); hands.add_child(rh)
+
+	var orb := MeshInstance3D.new()
+	var osm := SphereMesh.new(); osm.radius = 0.05; osm.height = 0.1; orb.mesh = osm
+	var omat := StandardMaterial3D.new()
+	omat.albedo_color = Color(0.02, 0.01, 0.04)
+	omat.emission_enabled = true
+	omat.emission = bar_col
+	omat.emission_energy_multiplier = 2.8
+	orb.material_override = omat
+	hands.add_child(orb)
+
+	# Stage 1: Clap together -> Stage 2: Separate slowly as black sphere grows -> Stage 3: Ascend skyward!
+	var tw := create_tween()
+	tw.tween_property(lh, "position:x", -0.09, 0.28).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(rh, "position:x", 0.09, 0.28).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	tw.tween_property(lh, "position:x", -0.52, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(rh, "position:x", 0.52, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(orb, "scale", Vector3(6.5, 6.5, 6.5), 0.55)
+	tw.tween_property(orb, "global_position", orb_target, 0.95).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(hands.queue_free)
+
+func trigger_sovereign_seal_cataclysm() -> void:
+	WorldBossManager.show_attack_bar("OWNER'S SOVEREIGN CATACLYSM", 7.0, Color(1.0, 0.78, 0.12))
+	var fwd := -global_transform.basis.z.normalized()
+	var drop_pos := global_position + fwd * 22.0 + Vector3(0.0, 26.0, 0.0)
+	_play_aura_clap_animation(drop_pos, "OWNER'S SOVEREIGN CATACLYSM", Color(1.0, 0.72, 0.12))
+	rpc("rpc_spawn_chibaku", drop_pos)
+	rpc("rpc_spawn_meteor", global_position + fwd * 26.0 + Vector3(0.0, 55.0, 0.0))
+
 func rpc_spawn_chibaku(drop_pos: Vector3):
+	_play_aura_clap_animation(drop_pos, "CHIBAKU TENSEI // PLANETARY DEVASTATION", Color(0.58, 0.14, 0.96))
 	if push_sound: push_sound.play()
 	if chibaku_btn and is_multiplayer_authority(): chibaku_btn.text = "[4] Drop Chibaku"
 	active_chibaku_area = Area3D.new()
@@ -2404,6 +2479,7 @@ func _btn_meteor():
 
 @rpc("any_peer", "call_local")
 func rpc_spawn_meteor(drop_pos: Vector3):
+	WorldBossManager.show_attack_bar("TENGAI SHINSEI // HEAVENLY METEOR", 5.0, Color(1.0, 0.36, 0.08))
 	if push_sound: push_sound.play()
 	if meteor_scene:
 		var m = meteor_scene.instantiate()

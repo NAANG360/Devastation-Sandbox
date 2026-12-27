@@ -14,6 +14,7 @@ var garage_vbox: VBoxContainer = null
 var mods_screen: Control = null
 var mods_list_vbox: VBoxContainer = null
 var mods_status_label: Label = null
+var powers_screen: Control = null
 var on_screen_y: float = 0.0
 var off_screen_y: float = 900.0
 var is_open: bool = false
@@ -136,6 +137,7 @@ func _build_uniform_phone() -> void:
 	_add_app_tile(app_grid, "Paint", Color(0.16, 0.19, 0.22), _open_color_app)
 	_add_app_tile(app_grid, "Missions", Color(0.16, 0.19, 0.22), _start_phone_mission)
 	_add_app_tile(app_grid, "Mods", Color(0.22, 0.24, 0.27), _open_mods_app)
+	_add_app_tile(app_grid, "Powers", Color(0.22, 0.24, 0.27), _open_powers_app)
 
 	# --- 2. DIALER SCREEN ---
 	dialer_screen = VBoxContainer.new()
@@ -266,6 +268,44 @@ func _build_uniform_phone() -> void:
 	if is_instance_valid(mm_node) and mm_node.has_signal("mods_changed"):
 		mm_node.connect("mods_changed", _on_mods_registry_changed)
 	_rebuild_mods_list()
+
+	# --- 6. POWERS / SANDBOX TOOLS (Integrated inside Phone!) ---
+	powers_screen = VBoxContainer.new()
+	powers_screen.name = "UniformPowers"
+	powers_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	powers_screen.add_theme_constant_override("separation", 8)
+	screen_stack.add_child(powers_screen)
+
+	var p_lbl := Label.new()
+	p_lbl.text = "SANDBOX TOOLS"
+	p_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p_lbl.add_theme_font_size_override("font_size", 14)
+	powers_screen.add_child(p_lbl)
+
+	for p_item in [
+		{"txt": "Toggle Slow-Mo", "fn": "toggle_slowmo"},
+		{"txt": "Toggle Moon Gravity", "fn": "toggle_moon_gravity"},
+		{"txt": "Activate Overdrive", "fn": "activate_overdrive"},
+		{"txt": "Open Inventory & Armor", "fn": "open_inv"}
+	]:
+		var pb := Button.new()
+		pb.text = str(p_item["txt"])
+		pb.custom_minimum_size = Vector2(0, 38)
+		pb.focus_mode = Control.FOCUS_NONE
+		pb.add_theme_stylebox_override("normal", _make_style(Color(0.16, 0.19, 0.22), 6, Color(0.28, 0.30, 0.34), 1))
+		var fn_name: String = str(p_item["fn"])
+		pb.pressed.connect(func():
+			if fn_name == "open_inv":
+				var inv: Node = get_node_or_null("/root/InventoryManager")
+				if is_instance_valid(inv): inv.call("toggle_inventory")
+			else:
+				var lp := _get_local_player()
+				var fm: Variant = lp.get("fun_manager") if is_instance_valid(lp) else null
+				if is_instance_valid(fm) and (fm as Node).has_method(fn_name):
+					(fm as Node).call(fn_name)
+			toggle_phone()
+		)
+		powers_screen.add_child(pb)
 
 	# Bottom Home Navigation Bar (identical on every screen!)
 	var home_btn := Button.new()
@@ -458,6 +498,7 @@ func _go_to_home() -> void:
 	if is_instance_valid(color_screen): color_screen.hide()
 	if is_instance_valid(garage_screen): garage_screen.hide()
 	if is_instance_valid(mods_screen): mods_screen.hide()
+	if is_instance_valid(powers_screen): powers_screen.hide()
 	if is_instance_valid(number_display): number_display.text = ""
 
 func _open_dialer() -> void:
@@ -604,3 +645,7 @@ func _delete_mod_by_code(code: String) -> void:
 	var mm: Node = get_node_or_null("/root/ModManager")
 	if is_instance_valid(mm) and mm.has_method("remove_mod_by_code"):
 		mm.call("remove_mod_by_code", code)
+
+func _open_powers_app() -> void:
+	if is_instance_valid(home_screen): home_screen.hide()
+	if is_instance_valid(powers_screen): powers_screen.show()

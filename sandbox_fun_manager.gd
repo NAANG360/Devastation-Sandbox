@@ -364,19 +364,97 @@ func _build_ui():
 	flip_car_btn.button_down.connect(_on_flip_car_pressed)
 	add_child(flip_car_btn)
 
-	# Clean HUD: hide post-ragdoll extra buttons & overlapping AI panels so player's own icons stay clear
+	# Clean icon HUD: hide bulky AI cards; convert Dash & Nitro into sleek small round icon buttons
 	top_box.visible = false
 	challenge_panel.visible = false
 	overdrive_btn.visible = false
 	powerup_label.visible = false
-	cash_label.visible = false
 	slowmo_btn.visible = false
 	grapple_btn.visible = false
 	slap_btn.visible = false
-	dash_btn.visible = false
-	nitro_btn.visible = false
 	hop_btn.visible = false
 	flip_car_btn.visible = false
+
+	# Small round DASH button with crisp forward arrow icon (on-foot)
+	dash_btn.text = ""
+	dash_btn.offset_left = -78
+	dash_btn.offset_right = -24
+	dash_btn.offset_top = -310
+	dash_btn.offset_bottom = -256
+	var d_st := StyleBoxFlat.new()
+	d_st.bg_color = Color(0.11, 0.13, 0.16, 0.88)
+	d_st.border_color = Color(0.45, 0.72, 0.95, 0.92)
+	d_st.set_border_width_all(2)
+	d_st.set_corner_radius_all(27)
+	dash_btn.add_theme_stylebox_override("normal", d_st)
+	dash_btn.add_theme_stylebox_override("hover", d_st)
+	dash_btn.draw.connect(func():
+		var c := dash_btn.size * 0.5
+		# Forward arrow shaft + chevron
+		dash_btn.draw_line(c + Vector2(-12, 0), c + Vector2(10, 0), Color(0.92, 0.96, 1.0), 3.0)
+		dash_btn.draw_line(c + Vector2(2, -9), c + Vector2(12, 0), Color(0.92, 0.96, 1.0), 3.0)
+		dash_btn.draw_line(c + Vector2(2, 9), c + Vector2(12, 0), Color(0.92, 0.96, 1.0), 3.0)
+	)
+
+	# Small round NITRO button with crisp NOS canister icon (in car)
+	nitro_btn.text = ""
+	nitro_btn.offset_left = -78
+	nitro_btn.offset_right = -24
+	nitro_btn.offset_top = -310
+	nitro_btn.offset_bottom = -256
+	var n_st := StyleBoxFlat.new()
+	n_st.bg_color = Color(0.11, 0.13, 0.16, 0.88)
+	n_st.border_color = Color(0.22, 0.68, 0.98, 0.95)
+	n_st.set_border_width_all(2)
+	n_st.set_corner_radius_all(27)
+	nitro_btn.add_theme_stylebox_override("normal", n_st)
+	nitro_btn.add_theme_stylebox_override("hover", n_st)
+	nitro_btn.draw.connect(func():
+		var c := nitro_btn.size * 0.5
+		# NOS canister body + neck + valve + flame accent
+		nitro_btn.draw_rect(Rect2(c + Vector2(-8, -7), Vector2(16, 20)), Color(0.16, 0.58, 0.96))
+		nitro_btn.draw_rect(Rect2(c + Vector2(-8, -1), Vector2(16, 6)), Color(0.96, 0.96, 0.96))
+		nitro_btn.draw_rect(Rect2(c + Vector2(-4, -12), Vector2(8, 5)), Color(0.75, 0.78, 0.82))
+		nitro_btn.draw_rect(Rect2(c + Vector2(-6, -15), Vector2(12, 3)), Color(0.96, 0.32, 0.18))
+	)
+
+	# Small round BACKPACK icon button for Inventory & Armor
+	var bag_btn := Button.new()
+	bag_btn.name = "InventoryIconBtn"
+	bag_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	bag_btn.offset_left = -78
+	bag_btn.offset_right = -24
+	bag_btn.offset_top = -374
+	bag_btn.offset_bottom = -320
+	bag_btn.focus_mode = Control.FOCUS_NONE
+	var b_st := StyleBoxFlat.new()
+	b_st.bg_color = Color(0.11, 0.13, 0.16, 0.88)
+	b_st.border_color = Color(0.86, 0.66, 0.24, 0.92)
+	b_st.set_border_width_all(2)
+	b_st.set_corner_radius_all(27)
+	bag_btn.add_theme_stylebox_override("normal", b_st)
+	bag_btn.add_theme_stylebox_override("hover", b_st)
+	bag_btn.draw.connect(func():
+		var c := bag_btn.size * 0.5
+		# Backpack silhouette icon
+		bag_btn.draw_rect(Rect2(c + Vector2(-10, -6), Vector2(20, 18)), Color(0.84, 0.64, 0.26))
+		bag_btn.draw_rect(Rect2(c + Vector2(-7, 2), Vector2(14, 7)), Color(0.56, 0.40, 0.14))
+		bag_btn.draw_arc(c + Vector2(0, -6), 6.0, PI, TAU, 10, Color(0.92, 0.90, 0.84), 2.5)
+	)
+	bag_btn.button_down.connect(func():
+		var inv: Node = get_node_or_null("/root/InventoryManager")
+		if is_instance_valid(inv) and inv.has_method("toggle_inventory"):
+			inv.call("toggle_inventory")
+	)
+	add_child(bag_btn)
+
+	# Money text cleanly anchored directly beneath the top-left minimap!
+	cash_label.visible = true
+	cash_label.offset_left = 18
+	cash_label.offset_top = 188
+	cash_label.offset_right = 210
+	cash_label.offset_bottom = 218
+	call_deferred("_anchor_cash_under_minimap")
 
 func _make_action_button(label_text: String, base_col: Color) -> Button:
 	var btn := Button.new()
@@ -1368,3 +1446,27 @@ func _on_flip_car_pressed():
 		if "health" in car and "max_health" in car:
 			car.set("health", car.get("max_health"))
 		show_popup("Vehicle uprighted and repaired", Color(0.84, 0.94, 0.86))
+
+func _anchor_cash_under_minimap() -> void:
+	if not is_instance_valid(player) or not is_instance_valid(cash_label):
+		return
+	var mm_vp: Variant = player.get("minimap_viewport")
+	if is_instance_valid(mm_vp) and (mm_vp as Node).get_parent() is Control:
+		var mm_ctrl := (mm_vp as Node).get_parent() as Control
+		var r := mm_ctrl.get_global_rect()
+		if r.size.y > 20.0:
+			cash_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+			cash_label.offset_left = r.position.x + 4.0
+			cash_label.offset_top = r.position.y + r.size.y + 4.0
+			cash_label.offset_right = r.position.x + maxf(r.size.x, 160.0)
+			cash_label.offset_bottom = cash_label.offset_top + 28.0
+	var inv: Node = get_node_or_null("/root/InventoryManager")
+	if is_instance_valid(inv) and inv.has_method("get_cash_display"):
+		cash_label.text = str(inv.call("get_cash_display"))
+		if inv.has_signal("inventory_changed") and not inv.is_connected("inventory_changed", _sync_cash_label):
+			inv.connect("inventory_changed", _sync_cash_label)
+
+func _sync_cash_label() -> void:
+	var inv: Node = get_node_or_null("/root/InventoryManager")
+	if is_instance_valid(cash_label) and is_instance_valid(inv) and inv.has_method("get_cash_display"):
+		cash_label.text = str(inv.call("get_cash_display"))

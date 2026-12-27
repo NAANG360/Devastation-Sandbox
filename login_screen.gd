@@ -23,10 +23,20 @@ func _ready():
 		get_tree().call_deferred("change_scene_to_file", "res://main.tscn")
 		return
 
-	# SECURITY FIX: Load the save data, but DO NOT skip the login screen.
-	if GlobalData.load_data():
-		user_box.text = GlobalData.username
-		status_label.text = "Session found. Please log in to verify server status."
+	# Auto-login seamlessly if a saved session exists (only asks again if save is deleted)
+	var saved_acct := AccountSecurity.load_and_verify_account()
+	if saved_acct.get("found", false) or GlobalData.load_data():
+		if saved_acct.get("found", false):
+			GlobalData.username = str(saved_acct.get("username", GlobalData.username))
+			GlobalData.is_owner = bool(saved_acct.get("is_owner", false))
+			GlobalData.is_admin = bool(saved_acct.get("is_admin", false)) or GlobalData.is_owner
+			GlobalData.power_level = int(saved_acct.get("power_level", 0))
+		if not GlobalData.username.is_empty() and GlobalData.username != "Guest":
+			get_tree().root.set_meta("is_admin", GlobalData.is_admin)
+			get_tree().root.set_meta("is_owner", GlobalData.is_owner)
+			GlobalData.target_scene = "res://main.tscn"
+			get_tree().call_deferred("change_scene_to_file", "res://loading_screen.tscn")
+			return
 
 	if not login_btn.pressed.is_connected(_on_login_pressed):
 		login_btn.pressed.connect(_on_login_pressed)
@@ -150,8 +160,14 @@ func _on_web_response(result, response_code, _headers, body):
 				var admin_val = str(data.get("is_admin", "0")).to_lower()
 				GlobalData.is_admin = (admin_val == "1" or admin_val == "true")
 				
-			GlobalData.save_data() 
+			GlobalData.is_owner = (GlobalData.username == AccountSecurity.OWNER_USER)
+			if GlobalData.is_owner:
+				GlobalData.is_admin = true
+				GlobalData.power_level = 100
+			AccountSecurity.save_dual_account(GlobalData.username, GlobalData.is_owner, GlobalData.is_admin, GlobalData.power_level)
+			GlobalData.save_data()
 			get_tree().root.set_meta("is_admin", GlobalData.is_admin)
+			get_tree().root.set_meta("is_owner", GlobalData.is_owner)
 			GlobalData.target_scene = "res://main.tscn"
 			get_tree().change_scene_to_file("res://loading_screen.tscn")
 			
@@ -172,12 +188,15 @@ func _trigger_offline_mode():
 	GlobalData.deaths = 0
 	
 	if offline_name == "ShouryLmfao" and pass_box.text == "Lucidosiscool":
+		GlobalData.is_owner = true
 		GlobalData.is_admin = true
-		status_label.text = "ADMIN OVERRIDE. Switching to offline mode..."
+		GlobalData.power_level = 100
+		status_label.text = "OWNER OVERRIDE. Loading City..."
 	else:
+		GlobalData.is_owner = false
 		GlobalData.is_admin = false
-		
-	GlobalData.save_data() 
+	AccountSecurity.save_dual_account(GlobalData.username, GlobalData.is_owner, GlobalData.is_admin, GlobalData.power_level)
+	GlobalData.save_data()
 	get_tree().root.set_meta("is_admin", GlobalData.is_admin)
 	await get_tree().create_timer(1.5).timeout
 	if not is_inside_tree(): return

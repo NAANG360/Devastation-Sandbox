@@ -95,4 +95,24 @@ func _shatter() -> void:
 				fm.register_event("demolition", 250, "Building destroyed")
 			break
 
+	var inv: Node = get_node_or_null("/root/InventoryManager")
+	if is_instance_valid(inv) and inv.has_method("add_item"):
+		var nm: String = str(my_mesh.name).to_lower()
+		var drop_id: String = "stone"
+		var drop_cnt: int = randi_range(1, 3)
+		if "tree" in nm or "trunk" in nm or "wood" in nm or "log" in nm or "bench" in nm:
+			drop_id = "wood"
+		elif "pole" in nm or "lamp" in nm or "sign" in nm or "car" in nm or "metal" in nm or "fence" in nm:
+			drop_id = "iron"
+		elif randi() % 8 == 0:
+			drop_id = "crystal"
+			drop_cnt = 1
+		inv.call("add_item", drop_id, drop_cnt)
+		for p in get_tree().get_nodes_in_group("player"):
+			if is_instance_valid(p) and p.is_multiplayer_authority():
+				var fm: Variant = p.get("fun_manager")
+				if is_instance_valid(fm) and (fm as Node).has_method("show_popup"):
+					(fm as Node).call("show_popup", "+%d %s" % [drop_cnt, drop_id.to_upper()], Color(0.75, 0.92, 0.65))
+				break
+
 	my_mesh.queue_free()

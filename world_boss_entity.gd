@@ -12,6 +12,8 @@ var phase2: bool = false
 var attack_cd: float = 2.0
 var special_cd: float = 4.5
 var gravity: float = 20.0
+var visual_rig: Node3D = null
+var anim_t: float = 0.0
 
 func take_damage(amount: float) -> void:
 	take_damage_at(amount, global_position)
@@ -25,7 +27,16 @@ func take_damage_at(amount: float, _hit_pos: Vector3) -> void:
 		base_dmg *= 1.35
 		_shockwave(14.0, 45.0)
 	if hp <= 0.0:
-		_shockwave(16.0, 0.0)
+		_shockwave(22.0, 0.0)
+		var inv: Node = get_node_or_null("/root/InventoryManager")
+		if is_instance_valid(inv) and inv.has_method("grant_boss_loot"):
+			var loot_txt: String = str(inv.call("grant_boss_loot", boss_key))
+			for p in get_tree().get_nodes_in_group("player"):
+				if is_instance_valid(p) and p.is_multiplayer_authority():
+					var fm: Variant = p.get("fun_manager")
+					if is_instance_valid(fm) and (fm as Node).has_method("show_popup"):
+						(fm as Node).call("show_popup", "BOSS SLAIN! LOOT: " + loot_txt, Color(1.0, 0.85, 0.22))
+					break
 		queue_free()
 
 func _physics_process(delta: float) -> void:
@@ -33,7 +44,21 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= gravity * delta
 	var target := _find_nearest_player()
 	if not is_instance_valid(target):
-		move_and_slide()
+		anim_t += delta * (4.8 if phase2 else 3.2)
+	if is_instance_valid(visual_rig):
+		var ll := visual_rig.get_node_or_null("LegL") as Node3D
+		var lr := visual_rig.get_node_or_null("LegR") as Node3D
+		var torso := visual_rig.get_node_or_null("Torso") as Node3D
+		var moving: bool = Vector2(velocity.x, velocity.z).length() > 0.5
+		var sw: float = sin(anim_t) * (0.55 if moving else 0.08)
+		if ll: ll.rotation.x = sw
+		if lr: lr.rotation.x = -sw
+		if torso:
+			var al := torso.get_node_or_null("ArmL") as Node3D
+			var ar := torso.get_node_or_null("ArmR") as Node3D
+			if al: al.rotation.x = -sw * 0.7
+			if ar: ar.rotation.x = sw * 0.7 - (0.35 if phase2 else 0.0)
+	move_and_slide()
 		return
 	var to_p := target.global_position - global_position
 	var horiz := Vector3(to_p.x, 0.0, to_p.z)

@@ -130,7 +130,9 @@ func _make_sign(txt: String, y_off: float, col: Color) -> Label3D:
 	return l
 
 func _populate_living_city():
+	WorldBossManager.clear_occupied_spots()
 	var anchor: Vector3 = _get_spawn_anchor()
+	WorldBossManager.claim_spot(anchor)
 
 	# 1. Sharma Ji Chai Stall (right beside spawn plaza)
 	var chai_pos: Vector3 = anchor + Vector3(-11.0, 0.0, 10.0)

@@ -190,6 +190,12 @@ func spawn_mod_vehicle_by_code(code: String, player_node: Node3D) -> Node:
 	var stats: Dictionary = entry.get("stats", {}) as Dictionary if typeof(entry.get("stats", {})) == TYPE_DICTIONARY else {}
 
 	var visual_root: Node3D = _load_visual_root(fpath, ext, mod_name)
+	if visual_root != null:
+		var custom_liv: String = str(entry.get("livery_path", ""))
+		if not custom_liv.is_empty() and FileAccess.file_exists(custom_liv):
+			var l_img := Image.new()
+			if l_img.load(custom_liv) == OK:
+				_apply_livery_texture(visual_root, ImageTexture.create_from_image(l_img))
 	if visual_root == null:
 		return null
 
@@ -347,3 +353,50 @@ func _sanitize_filename(raw: String) -> String:
 		else:
 			out += "_"
 	return out.substr(0, 40) if not out.is_empty() else "mod"
+
+func apply_livery_to_mod(code: String, img_src_path: String) -> bool:
+	var c: String = code.strip_edges()
+	if not mods_by_code.has(c) or not FileAccess.file_exists(img_src_path):
+		return false
+	var f := FileAccess.open(img_src_path, FileAccess.READ)
+	if f == null:
+		return false
+	var bytes: PackedByteArray = f.get_buffer(f.get_length())
+	f.close()
+	var ext: String = img_src_path.get_extension().to_lower()
+	var dest: String = VEHICLES_DIR + "/livery_" + c + "." + ext
+	var out_f := FileAccess.open(dest, FileAccess.WRITE)
+	if out_f == null:
+		return false
+	out_f.store_buffer(bytes)
+	out_f.close()
+	var entry: Dictionary = mods_by_code[c] as Dictionary
+	entry["livery_path"] = dest
+	mods_by_code[c] = entry
+	_save_registry()
+	mods_changed.emit()
+	return true
+
+func build_preview_node(code: String) -> Node3D:
+	var entry: Dictionary = get_mod_by_code(code)
+	if entry.is_empty():
+		return null
+	var fpath: String = str(entry.get("file_path", ""))
+	var ext: String = str(entry.get("format", "")).to_lower()
+	var mod_name: String = str(entry.get("name", "Mod"))
+	var visual: Node3D = _load_visual_root(fpath, ext, mod_name)
+	if visual == null:
+		return null
+	var liv_path: String = str(entry.get("livery_path", ""))
+	if not liv_path.is_empty() and FileAccess.file_exists(liv_path):
+		var img := Image.new()
+		if img.load(liv_path) == OK:
+			_apply_livery_texture(visual, ImageTexture.create_from_image(img))
+	var aabb: AABB = _compute_hierarchy_aabb(visual)
+	var max_dim: float = maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
+	if max_dim > 0.01:
+		var fit_scale: float = 6.2 / max_dim
+		visual.scale = Vector3.ONE * fit_scale
+		aabb = AABB(aabb.position * fit_scale, aabb.size * fit_scale)
+	visual.position = Vector3(-aabb.get_center().x, -aabb.position.y, -aabb.get_center().z)
+	return visual

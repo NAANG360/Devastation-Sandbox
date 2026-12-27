@@ -31,6 +31,7 @@ buses/default_bus_layout="uid://uw6q4xfodsjf"
 
 GlobalData="*uid://bpo6bt6thsylf"
 ModManager="*res://mod_manager.gd"
+InventoryManager="*res://inventory_manager.gd"
 
 [display]
 

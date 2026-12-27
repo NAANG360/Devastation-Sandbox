@@ -236,6 +236,7 @@ func rpc_blingo_blizzard():
 
 @rpc("any_peer", "call_local")
 func rpc_true_dragon_liberation():
+	WorldBossManager.show_attack_bar("TRUE DRAGON LIBERATION", 8.0, Color(0.18, 0.92, 0.98))
 	is_true_dragon = true
 	p.is_flying = true
 	dragon_haki_timer = 0.5
@@ -272,6 +273,7 @@ func rpc_sage_purge():
 
 @rpc("any_peer", "call_local")
 func rpc_beelzebuth():
+	WorldBossManager.show_attack_bar("GLUTTONOUS KING BEELZEBUTH", 6.0, Color(0.56, 0.10, 0.92))
 	is_beelzebuth = true
 	beelzebuth_timer = 10.0
 	if is_instance_valid(beelzebuth_aura): beelzebuth_aura.queue_free()
@@ -287,6 +289,7 @@ func rpc_beelzebuth():
 
 @rpc("any_peer", "call_local")
 func rpc_almighty_push():
+	WorldBossManager.show_attack_bar("SHINRA TENSEI // ALMIGHTY PUSH", 3.0, Color(0.32, 0.82, 1.0))
 	if sage_push_cooldown > 0: return
 	sage_push_cooldown = 5.0
 	if p.push_sound: p.push_sound.play()
