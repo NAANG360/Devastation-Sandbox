@@ -145,18 +145,17 @@ jobs:
           set -euo pipefail
           mkdir -p .godot
           KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+          KEYSTORE_B64="${{ secrets.ANDROID_KEYSTORE_BASE64 }}"
           KEYSTORE_PASS="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
           KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
-          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$KEYSTORE_PATH"
-          else
-            KEYSTORE_PASS="dsbx_release_pass_99"
-            KEY_ALIAS="dsbx_release"
-            keytool -genkeypair -v -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$KEYSTORE_PASS" -keypass "$KEYSTORE_PASS" \
-              -dname "CN=NAANG360, OU=Games, O=NAANG360, L=Patna, ST=Bihar, C=IN"
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Missing required permanent release keystore secrets! Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS in Repo Settings -> Secrets and variables -> Actions."
+            exit 1
           fi
+          echo "::add-mask::$KEYSTORE_PASS"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASS" >/dev/null
           python3 - <<'PY'
           ep = open("export_presets.cfg").read()
           ep = ep.replace("encrypt_pck=false", "encrypt_pck=true")

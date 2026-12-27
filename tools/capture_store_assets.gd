@@ -1,0 +1,130 @@
+extends SceneTree
+
+const OUT_DIR := "store_assets"
+
+func _initialize() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://" + OUT_DIR))
+	call_deferred("_run_capture")
+
+func _hide_all_ui(node: Node) -> void:
+	if node is CanvasLayer:
+		(node as CanvasLayer).visible = false
+	elif node is Control:
+		(node as Control).visible = false
+	for c in node.get_children():
+		_hide_all_ui(c)
+
+func _wait_frames(count: int) -> void:
+	for i in range(count):
+		await process_frame
+
+func _save_rgb_png(img: Image, rel_path: String, target_w: int = 0, target_h: int = 0) -> void:
+	if img == null or img.is_empty():
+		push_error("Empty image for " + rel_path)
+		return
+	if target_w > 0 and target_h > 0:
+		var src_w := img.get_width()
+		var src_h := img.get_height()
+		var src_aspect := float(src_w) / maxf(1.0, float(src_h))
+		var dst_aspect := float(target_w) / maxf(1.0, float(target_h))
+		if src_aspect > dst_aspect:
+			var new_w := int(round(src_h * dst_aspect))
+			var x_off := int((src_w - new_w) / 2)
+			img = img.get_region(Rect2i(x_off, 0, new_w, src_h))
+		elif src_aspect < dst_aspect:
+			var new_h := int(round(src_w / dst_aspect))
+			var y_off := int((src_h - new_h) / 2)
+			img = img.get_region(Rect2i(0, y_off, src_w, new_h))
+		img.resize(target_w, target_h, Image.INTERPOLATE_LANCZOS)
+	if img.get_format() != Image.FORMAT_RGB8:
+		var bg := Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+		bg.fill(Color(0.043, 0.043, 0.071, 1.0))
+		img.convert(Image.FORMAT_RGBA8)
+		bg.blend_rect(img, Rect2i(0, 0, img.get_width(), img.get_height()), Vector2i.ZERO)
+		bg.convert(Image.FORMAT_RGB8)
+		img = bg
+	var abs_path := ProjectSettings.globalize_path("res://" + OUT_DIR + "/" + rel_path)
+	var err := img.save_png(abs_path)
+	print("[StoreAssets] Saved ", abs_path, " (", img.get_width(), "x", img.get_height(), ") err=", err)
+
+func _export_icon() -> void:
+	var icon_setting: String = str(ProjectSettings.get_setting("application/config/icon", "res://icon.svg"))
+	var tex := ResourceLoader.load(icon_setting)
+	if tex is Texture2D:
+		var img := (tex as Texture2D).get_image()
+		_save_rgb_png(img, "icon-512x512.png", 512, 512)
+	else:
+		push_warning("Could not load project icon: " + icon_setting)
+
+func _run_capture() -> void:
+	_export_icon()
+
+	var main_packed := ResourceLoader.load("res://main.tscn") as PackedScene
+	if main_packed == null:
+		push_error("Failed to load res://main.tscn")
+		quit(1)
+		return
+
+	var world := main_packed.instantiate()
+	root.add_child(world)
+	current_scene = world
+
+	await _wait_frames(20)
+	_hide_all_ui(root)
+	await _wait_frames(6)
+
+	var cam := world.find_child("Camera3D", true, false) as Camera3D
+	if cam == null:
+		cam = Camera3D.new()
+		cam.transform = Transform3D(Basis(), Vector3(-3.2, 2.0, -135.6))
+		world.add_child(cam)
+	cam.make_current()
+	cam.fov = 72.0
+	_hide_all_ui(root)
+	await _wait_frames(8)
+
+	# 1. Feature Banner (1024x500) + Screenshot 1 (1920x1080) from exact NetworkManager camera (NO MENU)
+	var vp_img := root.get_texture().get_image()
+	_save_rgb_png(vp_img.duplicate(), "banner-1024x500.png", 1024, 500)
+	_save_rgb_png(vp_img.duplicate(), "screenshot-1-network-cam.png", 1920, 1080)
+
+	# 2. Screenshot 2: Street-level open city vista
+	cam.global_position = Vector3(-18.0, 5.5, -110.0)
+	cam.look_at(Vector3(12.0, 3.0, -145.0), Vector3.UP)
+	_hide_all_ui(root)
+	await _wait_frames(8)
+	_save_rgb_png(root.get_texture().get_image(), "screenshot-2-city-street.png", 1920, 1080)
+
+	# 3. Screenshot 3: Elevated skyline overview
+	cam.global_position = Vector3(45.0, 28.0, -85.0)
+	cam.look_at(Vector3(-5.0, 4.0, -135.0), Vector3.UP)
+	_hide_all_ui(root)
+	await _wait_frames(8)
+	_save_rgb_png(root.get_texture().get_image(), "screenshot-3-city-skyline.png", 1920, 1080)
+
+	# 4. Screenshot 4: Vehicles showcase on the avenue
+	var car_paths := ["res://Rangerover.tscn", "res://defender.tscn", "res://cube_car.tscn"]
+	for idx in range(car_paths.size()):
+		if ResourceLoader.exists(car_paths[idx]):
+			var car_sc := ResourceLoader.load(car_paths[idx]) as PackedScene
+			if car_sc:
+				var car := car_sc.instantiate()
+				world.add_child(car)
+				if car is Node3D:
+					(car as Node3D).global_position = Vector3(-8.0 + float(idx) * 6.5, 1.2, -132.0)
+					(car as Node3D).rotation_degrees = Vector3(0.0, 28.0 - float(idx) * 18.0, 0.0)
+	cam.global_position = Vector3(-1.5, 4.2, -120.0)
+	cam.look_at(Vector3(-1.5, 1.8, -132.0), Vector3.UP)
+	_hide_all_ui(root)
+	await _wait_frames(10)
+	_save_rgb_png(root.get_texture().get_image(), "screenshot-4-vehicles.png", 1920, 1080)
+
+	# 5. Screenshot 5: Wide aerial sandbox overview
+	cam.global_position = Vector3(-65.0, 42.0, -195.0)
+	cam.look_at(Vector3(0.0, 2.0, -125.0), Vector3.UP)
+	_hide_all_ui(root)
+	await _wait_frames(8)
+	_save_rgb_png(root.get_texture().get_image(), "screenshot-5-sandbox-aerial.png", 1920, 1080)
+
+	print("[StoreAssets] All store assets captured successfully!")
+	quit(0)

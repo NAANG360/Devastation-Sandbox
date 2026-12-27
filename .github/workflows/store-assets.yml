@@ -1,0 +1,72 @@
+name: Generate Store Assets (Banner, Screenshots, Icon, Privacy)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture-store-assets:
+    name: Capture Store Banner, Screenshots & Icon (Godot 4.7.1)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: 4.7.1
+      GODOT_TAG: 4.7.1-stable
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      MESA_GL_VERSION_OVERRIDE: "3.3"
+    steps:
+      - name: Checkout project and Git LFS assets
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Install Xvfb & Mesa software OpenGL drivers
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils libxcursor1 libxinerama1 libxi6 libxrandr2 libasound2t64
+
+      - name: Install Godot 4.7.1 Linux editor
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          curl -fL --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_linux.x86_64.zip" \
+            -o "$RUNNER_TEMP/godot.zip"
+          unzip -q -o "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          GODOT_BIN="$(find "$RUNNER_TEMP/godot-bin" -maxdepth 1 -type f -iname 'Godot*' | head -n 1)"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+
+      - name: Import project assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --editor --path "$GITHUB_WORKSPACE" --import
+
+      - name: Capture No-Menu NetworkManager Banner (1024x500), 5 Screenshots (1920x1080) & Icon (512x512)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p store_assets
+          timeout 240 xvfb-run -a -s "-screen 0 1920x1080x24" \
+            "$GODOT_BIN" --path "$GITHUB_WORKSPACE" \
+            --rendering-method gl_compatibility \
+            --windowed --resolution 1920x1080 \
+            --audio-driver Dummy \
+            --script res://tools/capture_store_assets.gd
+          cp -f docs/privacy.html store_assets/privacy.html
+          cp -f docs/app-ads.txt store_assets/app-ads.txt
+          ls -lh store_assets/
+
+      - name: Upload Store Assets Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevastationSandbox-Store-Assets
+          path: store_assets/
+          if-no-files-found: error
+          retention-days: 30
