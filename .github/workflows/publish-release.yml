@@ -1,0 +1,108 @@
+name: Publish Release (Android APK + Windows EXE)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.70.0)"
+        required: false
+        default: "v0.70.0"
+        type: string
+      release_name:
+        description: "Release title"
+        required: false
+        default: "Devastation Sandbox v0.70.0"
+        type: string
+      prerelease:
+        description: "Mark as pre-release"
+        required: false
+        default: false
+        type: boolean
+      source_run_id:
+        description: "Optional Hardened Encrypted Release Build run ID (blank = auto-pick latest)"
+        required: false
+        default: ""
+        type: string
+  workflow_run:
+    workflows: ["Hardened Encrypted Release Build (Android + Windows)"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-github-release:
+    name: Upload Android APK + Windows EXE to GitHub Releases
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    steps:
+      - name: Resolve latest encrypted Android APK & Windows EXE artifacts
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          INPUT_RUN_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.source_run_id || '' }}
+          TRIGGER_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p release_assets
+
+          download_artifact() {
+            local pattern="$1"
+            local run_id="$2"
+            if [ -n "$run_id" ]; then
+              echo "Downloading artifact matching '$pattern' from run $run_id..."
+              gh run download "$run_id" --repo "$REPO" --pattern "$pattern" --dir release_assets
+              return 0
+            fi
+            # Find latest non-expired artifact matching exact name across repository
+            local art_id
+            art_id="$(gh api "repos/$REPO/actions/artifacts?per_page=100" --jq ".artifacts | map(select(.expired == false and .name == "$pattern")) | .[0].id // empty")"
+            if [ -z "$art_id" ]; then
+              echo "::error::No active artifact named '$pattern' found! Run 'Hardened Encrypted Release Build (Android + Windows)' first."
+              return 1
+            fi
+            echo "Downloading artifact '$pattern' (ID: $art_id)..."
+            gh api "repos/$REPO/actions/artifacts/$art_id/zip" > "release_assets/${pattern}.zip"
+            unzip -q -o "release_assets/${pattern}.zip" -d release_assets
+            rm -f "release_assets/${pattern}.zip"
+          }
+
+          TARGET_RUN="${INPUT_RUN_ID:-$TRIGGER_RUN_ID}"
+          download_artifact "DevastationSandbox-v0.70.0-android-ENCRYPTED-RELEASE" "$TARGET_RUN"
+          download_artifact "DevastationSandbox-v0.70.0-windows-ENCRYPTED" "$TARGET_RUN"
+
+          ls -lh release_assets/
+          APK_FILE="$(find release_assets -type f -name '*.apk' | head -n 1)"
+          WIN_FILE="$(find release_assets -type f -name '*windows*.zip' | head -n 1)"
+          if [ -z "$APK_FILE" ] || [ -z "$WIN_FILE" ]; then
+            echo "::error::Missing APK or Windows ZIP after artifact extraction!"
+            exit 1
+          fi
+          echo "apk_file=$APK_FILE" >> "$GITHUB_OUTPUT"
+          echo "win_file=$WIN_FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update GitHub Release with both builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || 'v0.70.0' }}
+          TITLE: ${{ github.event_name == 'workflow_dispatch' && inputs.release_name || 'Devastation Sandbox v0.70.0' }}
+          PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
+          APK_FILE: ${{ steps.resolve.outputs.apk_file }}
+          WIN_FILE: ${{ steps.resolve.outputs.win_file }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $TAG exists — uploading and replacing assets..."
+            gh release upload "$TAG" "$APK_FILE" "$WIN_FILE" --repo "$REPO" --clobber
+          else
+            EXTRA_ARGS=()
+            if [ "$PRERELEASE" = "true" ]; then
+              EXTRA_ARGS+=(--prerelease)
+            fi
+            gh release create "$TAG" "$APK_FILE" "$WIN_FILE"               --repo "$REPO"               --title "$TITLE"               --notes "Automated hardened encrypted release build (Android signed APK + Windows single-file EXE)."               "${EXTRA_ARGS[@]}"
+          fi
+          echo "Published both builds to https://github.com/$REPO/releases/tag/$TAG"

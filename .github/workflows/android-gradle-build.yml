@@ -8,6 +8,7 @@ on:
       - 'docs/**'
       - '.github/workflows/store-assets.yml'
       - '.github/workflows/encrypted-release-build.yml'
+      - '.github/workflows/publish-release.yml'
       - '**/*.md'
   workflow_dispatch:
 
