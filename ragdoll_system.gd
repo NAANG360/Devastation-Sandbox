@@ -11,6 +11,7 @@ var elapsed: float = 0.0
 var is_player_ragdoll: bool = false
 var follow_cam: Camera3D = null
 var on_finish_cb: Callable = Callable()
+static var _shared_pm: PhysicsMaterial = null
 
 static func _make_part(
 	parent: Node3D,
@@ -27,10 +28,11 @@ static func _make_part(
 	rb.linear_damp = 0.25
 	rb.angular_damp = 0.45
 	rb.continuous_cd = true
-	var pm := PhysicsMaterial.new()
-	pm.bounce = bounce_val
-	pm.friction = 0.65
-	rb.physics_material_override = pm
+	if _shared_pm == null:
+		_shared_pm = PhysicsMaterial.new()
+		_shared_pm.bounce = 0.38
+		_shared_pm.friction = 0.65
+	rb.physics_material_override = _shared_pm
 
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -84,7 +86,8 @@ static func spawn_ragdoll(
 	rag.on_finish_cb = on_finish
 	rag.add_to_group("active_ragdolls")
 	var existing_rags := world_parent.get_tree().get_nodes_in_group("active_ragdolls")
-	if existing_rags.size() >= 3:
+	var cap: int = 2 if (OS.has_feature("mobile") or OS.has_feature("android")) else 3
+	if existing_rags.size() >= cap:
 		for i in range(existing_rags.size() - 2):
 			if is_instance_valid(existing_rags[i]) and not bool(existing_rags[i].get("is_player_ragdoll")):
 				existing_rags[i].queue_free()

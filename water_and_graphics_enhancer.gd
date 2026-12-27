@@ -38,7 +38,7 @@ void vertex() {
 
 void fragment() {
 	float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.2);
-	float ripple = sin(v_world_pos.x * 0.9 + TIME * 2.4) * cos(v_world_pos.z * 0.85 - TIME * 1.9);
+	float ripple = fract((v_world_pos.x + v_world_pos.z) * 0.08 + TIME * 0.18) - 0.5;
 	vec3 base_col = mix(deep_color.rgb, shallow_color.rgb, clamp(v_crest * 0.65 + fresnel * 0.55, 0.0, 1.0));
 	float foam_mask = smoothstep(0.76, 0.95, v_crest + ripple * 0.12);
 	vec3 final_col = mix(base_col, foam_color.rgb, foam_mask * 0.62);
@@ -67,8 +67,8 @@ static func create_ocean_mesh(center: Vector3, size_xz: float = 3600.0) -> MeshI
 	mi.name = "ShaderOceanWater"
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(size_xz, size_xz)
-	pm.subdivide_width = 26
-	pm.subdivide_depth = 26
+	pm.subdivide_width = 16
+	pm.subdivide_depth = 16
 	mi.mesh = pm
 	mi.material_override = get_water_material()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

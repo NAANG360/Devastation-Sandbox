@@ -90,6 +90,10 @@ var climb_wall_normal: Vector3 = Vector3.ZERO
 var climb_cooldown: float = 0.0
 var local_anim_clock: float = 0.0
 var admin_panel: AdminModPanel = null
+var boss_ctrl: BossModeController = null
+var no_effect_enabled: bool = true
+var tk_btn: Button = null
+var orb_btn: Button = null
 var admin_god_mode: bool = false
 var admin_speed_mult: float = 1.0
 var admin_jump_mult: float = 1.0
@@ -234,10 +238,10 @@ func _ready():
 			minimap_viewport.world_3d = get_viewport().world_3d
 			minimap_viewport.msaa_3d = Viewport.MSAA_DISABLED
 			minimap_viewport.positional_shadow_atlas_size = 0
-			minimap_viewport.scaling_3d_scale = 0.5
+			minimap_viewport.scaling_3d_scale = 0.35 if (OS.has_feature("mobile") or OS.has_feature("android")) else 0.5
 			minimap_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		if is_instance_valid(minimap_cam):
-			minimap_cam.far = 260.0
+			minimap_cam.far = 160.0 if (OS.has_feature("mobile") or OS.has_feature("android")) else 240.0
 		_ensure_stars_ui()
 		qte_manager = QTEManager.new()
 		qte_manager.name = "QTEManager"
@@ -408,6 +412,11 @@ func _ready():
 		get_tree().current_scene.add_child(perf)
 	if is_admin:
 		_inject_new_admin_buttons()
+		if not is_instance_valid(boss_ctrl):
+			boss_ctrl = BossModeController.new()
+			boss_ctrl.name = "BossModeController"
+			add_child(boss_ctrl)
+			boss_ctrl.setup(self)
 		if not is_instance_valid(admin_panel):
 			admin_panel = AdminModPanel.new()
 			admin_panel.name = "AdminModPanel"
@@ -622,7 +631,7 @@ func _physics_process(delta):
 		minimap_cam.global_rotation_degrees = Vector3(-90, 0, 0)
 		minimap_update_timer -= delta
 		if minimap_update_timer <= 0.0 and is_instance_valid(minimap_viewport):
-			minimap_update_timer = 0.35
+			minimap_update_timer = 0.65 if (OS.has_feature("mobile") or OS.has_feature("android")) else 0.35
 			minimap_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if is_instance_valid(minimap_pointer) and is_instance_valid(cam):
 		minimap_pointer.global_rotation = Vector3(deg_to_rad(-90), cam.global_rotation.y, 0)
@@ -2861,6 +2870,20 @@ func _inject_new_admin_buttons() -> void:
 		all_fiction_btn.focus_mode = Control.FOCUS_NONE
 		all_fiction_btn.pressed.connect(_btn_all_fiction)
 		host_box.add_child(all_fiction_btn)
+	if not is_instance_valid(tk_btn):
+		tk_btn = Button.new()
+		tk_btn.name = "TelekinesisBtn"
+		tk_btn.text = "[8] Telekinesis"
+		tk_btn.focus_mode = Control.FOCUS_NONE
+		tk_btn.pressed.connect(_btn_telekinesis)
+		host_box.add_child(tk_btn)
+	if not is_instance_valid(orb_btn):
+		orb_btn = Button.new()
+		orb_btn.name = "LaunchOrbBtn"
+		orb_btn.text = "[0] Launch Orb"
+		orb_btn.focus_mode = Control.FOCUS_NONE
+		orb_btn.pressed.connect(_btn_launch_orb)
+		host_box.add_child(orb_btn)
 
 # ==============================================================================
 # NINE-TAILS SMOKE VFX, BOSS HP BAR & PHASE 2 RAINBOW SUSANO'O!
@@ -3366,3 +3389,49 @@ func rpc_admin_toggle_freeze() -> void:
 	is_admin_frozen = not is_admin_frozen
 	if is_admin_frozen:
 		velocity = Vector3.ZERO
+
+# ==============================================================================
+# BOSS BATTLE MODE ("NO EFFECT" TOGGLE) + TELEKINESIS + TRUTH-SEEKING ORBS
+# ==============================================================================
+func toggle_no_effect_boss_mode() -> bool:
+	no_effect_enabled = not no_effect_enabled
+	var boss_on: bool = not no_effect_enabled
+	rpc("rpc_set_boss_mode", boss_on)
+	return boss_on
+
+func force_boss_phase2() -> void:
+	if no_effect_enabled:
+		no_effect_enabled = false
+		rpc("rpc_set_boss_mode", true)
+	rpc("rpc_force_boss_phase2")
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_set_boss_mode(enabled: bool) -> void:
+	if not is_instance_valid(boss_ctrl):
+		boss_ctrl = BossModeController.new()
+		boss_ctrl.name = "BossModeController"
+		add_child(boss_ctrl)
+		boss_ctrl.setup(self)
+	boss_ctrl.set_boss_mode(enabled)
+	if is_instance_valid(health_bar):
+		health_bar.max_value = max_health
+		health_bar.value = current_health
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_force_boss_phase2() -> void:
+	if is_instance_valid(boss_ctrl):
+		boss_ctrl.trigger_phase2()
+
+func _btn_telekinesis() -> void:
+	if not is_multiplayer_authority(): return
+	if not is_instance_valid(boss_ctrl):
+		boss_ctrl = BossModeController.new()
+		boss_ctrl.name = "BossModeController"
+		add_child(boss_ctrl)
+		boss_ctrl.setup(self)
+	boss_ctrl.toggle_telekinesis()
+
+func _btn_launch_orb() -> void:
+	if not is_multiplayer_authority(): return
+	if is_instance_valid(boss_ctrl):
+		boss_ctrl.launch_truth_seeking_orb()

@@ -160,6 +160,21 @@ func _build_ui() -> void:
 	self_grid.add_theme_constant_override("v_separation", 6)
 	content_self.add_child(self_grid)
 
+	var no_eff_btn := _make_btn("No Effect: ON", Color(0.68, 0.48, 0.10))
+	no_eff_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	no_eff_btn.pressed.connect(func():
+		if is_instance_valid(owner_player) and owner_player.has_method("toggle_no_effect_boss_mode"):
+			var boss_on: bool = owner_player.toggle_no_effect_boss_mode()
+			no_eff_btn.text = "No Effect: OFF (Boss)" if boss_on else "No Effect: ON"
+			_set_status("Boss Battle Mode: ON" if boss_on else "No Effect: ON (Normal)")
+	)
+	self_grid.add_child(no_eff_btn)
+
+	_add_grid_action(self_grid, "Force Boss Phase 2", Color(0.50, 0.20, 0.86), func():
+		if is_instance_valid(owner_player) and owner_player.has_method("force_boss_phase2"):
+			owner_player.force_boss_phase2()
+			_set_status("Boss Phase 2 triggered.")
+	)
 	_add_grid_action(self_grid, "Toggle God Mode", Color(0.32, 0.22, 0.66), func(): _toggle_player_flag("admin_god_mode", "God Mode"))
 	_add_grid_action(self_grid, "Toggle Noclip Fly", Color(0.32, 0.22, 0.66), func(): _toggle_player_flag("is_flying", "Noclip Fly"))
 	_add_grid_action(self_grid, "Speed Boost (3x)", Color(0.20, 0.44, 0.68), func(): _cycle_speed())
@@ -194,6 +209,12 @@ func _build_ui() -> void:
 	world_grid.add_theme_constant_override("v_separation", 6)
 	content_world.add_child(world_grid)
 
+	_add_grid_action(world_grid, "Toggle Turbo FPS Mode", Color(0.14, 0.56, 0.36), func():
+		var pm := get_tree().current_scene.find_child("MobilePerfManager", true, false) if get_tree().current_scene else null
+		if is_instance_valid(pm) and pm.has_method("toggle_turbo_mode"):
+			var on: bool = pm.toggle_turbo_mode()
+			_set_status("Turbo FPS Mode: " + ("ON" if on else "OFF"))
+	)
 	_add_grid_action(world_grid, "Purge Debris / Ragdolls", Color(0.46, 0.24, 0.68), func():
 		MobilePerfManager.purge_world_clutter(get_tree())
 		_set_status("Cleared debris and ragdolls.")

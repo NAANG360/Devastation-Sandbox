@@ -41,7 +41,7 @@ var is_ready_to_spawn: bool = false
 
 func _ready():
 	if OS.has_feature("mobile") or OS.has_feature("android"):
-		max_traffic_cars = mini(max_traffic_cars, 6)
+		max_traffic_cars = mini(max_traffic_cars, 4)
 	if not city_map and get_tree().current_scene:
 		city_map = get_tree().current_scene.find_child("maincity", true, false) as Node3D
 	if not city_map:
