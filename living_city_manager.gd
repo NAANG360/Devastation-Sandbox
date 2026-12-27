@@ -23,6 +23,8 @@ var race_hud_label: Label = null
 
 # Dynamic map markers for InteractiveCityMap
 var map_markers: Array[Dictionary] = []
+var ferris_wheel_hub: Node3D = null
+var payphone_mgr: PayphoneMissionManager = null
 
 func _ready():
 	_build_race_hud()
@@ -143,6 +145,7 @@ func _populate_living_city():
 	var shrine_pos: Vector3 = anchor + Vector3(34.0, 0.0, -28.0)
 	shrine_pos.y = _ground_y(shrine_pos, anchor.y)
 	_spawn_dev_shrine(shrine_pos)
+	_populate_desi_landmarks_and_planes(anchor)
 
 	# 4. Permanent Stunt Ramp Park & Speed Boost Strips (IBD3D style)
 	var ramp1_pos: Vector3 = anchor + Vector3(14.0, 0.0, -24.0)
@@ -518,6 +521,8 @@ func toggle_car_neon() -> bool:
 	return neon_enabled
 
 func _process(delta: float):
+	if is_instance_valid(ferris_wheel_hub):
+		ferris_wheel_hub.rotation.z += delta * 0.55
 	if race_active:
 		race_timer += delta
 		var dist_m: int = 0
@@ -563,3 +568,221 @@ func _process(delta: float):
 			neon_hue = fmod(neon_hue + dt * 0.45, 1.0)
 			active_neon_mat.albedo_color = Color.from_hsv(neon_hue, 0.85, 0.95, 0.55)
 			active_neon_mat.emission = Color.from_hsv(neon_hue, 0.85, 0.95)
+
+# ==============================================================================
+# DESI VILLAGE / STREET KID HEAVEN + PAYPHONE MISSIONS + FLYABLE AIRPORT PLANES
+# ==============================================================================
+func _populate_desi_landmarks_and_planes(anchor: Vector3) -> void:
+	# 1. Payphone Mission Booths with Floating Yellow Markers
+	if not is_instance_valid(payphone_mgr):
+		payphone_mgr = PayphoneMissionManager.new()
+		payphone_mgr.name = "PayphoneMissionManager"
+		add_child(payphone_mgr)
+		payphone_mgr.populate_booths(anchor, Callable(self, "_ground_y"))
+
+	# 2. Street Cricket Pitch with Wickets & Playable Bouncy Cricket Ball!
+	var pitch_pos := anchor + Vector3(26.0, 0.0, 18.0)
+	pitch_pos.y = _ground_y(pitch_pos, anchor.y)
+	_spawn_street_cricket_pitch(pitch_pos)
+
+	# 3. Desi Handpump (Interact/Touch to Splash Water & Full Heal!)
+	var pump_pos := anchor + Vector3(-16.0, 0.0, 14.0)
+	pump_pos.y = _ground_y(pump_pos, anchor.y)
+	_spawn_desi_handpump(pump_pos)
+
+	# 4. Mela Giant Spinning Ferris Wheel!
+	var mela_pos := anchor + Vector3(-42.0, 0.0, -28.0)
+	mela_pos.y = _ground_y(mela_pos, anchor.y)
+	_spawn_mela_ferris_wheel(mela_pos)
+
+	# 5. Temple / Shrine Bell (Touch to Ring for Golden Speed & Jump Blessing!)
+	var bell_pos := anchor + Vector3(18.0, 0.0, -24.0)
+	bell_pos.y = _ground_y(bell_pos, anchor.y)
+	_spawn_temple_bell(bell_pos)
+
+	# 6. Smashable Water Hydrants (Erupt into Water Geysers!)
+	for h_off in [Vector3(10, 0, 8), Vector3(-12, 0, -10), Vector3(34, 0, -8)]:
+		var hp: Vector3 = anchor + h_off
+		hp.y = _ground_y(hp, anchor.y)
+		_spawn_fire_hydrant(hp)
+
+	# 7. Flyable Planes & Helicopters parked at the Runway / Open Lot!
+	var runway_base := anchor + Vector3(58.0, 0.0, -44.0)
+	var ry: float = _ground_y(runway_base, anchor.y)
+	var world_root: Node = get_tree().current_scene if get_tree() else self
+	FlyableAircraft.spawn_aircraft(world_root, "eagle", Vector3(runway_base.x, ry + 1.5, runway_base.z), 0.0)
+	FlyableAircraft.spawn_aircraft(world_root, "light", Vector3(runway_base.x + 12.0, ry + 1.5, runway_base.z), 0.0)
+	FlyableAircraft.spawn_aircraft(world_root, "heli1", Vector3(runway_base.x - 12.0, ry + 1.5, runway_base.z + 8.0), 0.0)
+	FlyableAircraft.spawn_aircraft(world_root, "jet1", Vector3(runway_base.x + 26.0, ry + 2.0, runway_base.z - 8.0), 0.0)
+
+func _spawn_street_cricket_pitch(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.name = "DesiCricketPitch"
+	root.position = pos
+	add_child(root)
+
+	var mat_strip := _make_box(Vector3(3.2, 0.08, 16.0), Color(0.76, 0.62, 0.38))
+	mat_strip.position = Vector3(0.0, 0.04, 0.0)
+	root.add_child(mat_strip)
+
+	# 3 Stumps on each end
+	for z_end in [-7.2, 7.2]:
+		for x_s in [-0.28, 0.0, 0.28]:
+			var stump := _make_box(Vector3(0.08, 0.95, 0.08), Color(0.95, 0.85, 0.35))
+			stump.position = Vector3(x_s, 0.48, z_end)
+			root.add_child(stump)
+	root.add_child(_make_sign("🏏 GULLY CRICKET PITCH\nKick / Shoot the Ball for a SIX!", 2.8, Color(1.0, 0.92, 0.25)))
+
+	# Playable bouncy red leather cricket ball
+	var ball := RigidBody3D.new()
+	ball.name = "CricketBall"
+	ball.mass = 1.2
+	var pm := PhysicsMaterial.new()
+	pm.bounce = 0.82
+	ball.physics_material_override = pm
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.38
+	sm.height = 0.76
+	mi.mesh = sm
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(0.92, 0.12, 0.12)
+	bm.roughness = 0.35
+	mi.material_override = bm
+	ball.add_child(mi)
+	var cs := CollisionShape3D.new()
+	var ss := SphereShape3D.new()
+	ss.radius = 0.38
+	cs.shape = ss
+	ball.add_child(cs)
+	add_child(ball)
+	ball.global_position = pos + Vector3(0.0, 1.2, 0.0)
+
+func _spawn_desi_handpump(pos: Vector3) -> void:
+	var pump := Area3D.new()
+	pump.name = "DesiHandpump"
+	pump.position = pos
+	var body_m := _make_box(Vector3(0.42, 1.65, 0.42), Color(0.18, 0.62, 0.28))
+	body_m.position = Vector3(0.0, 0.82, 0.0)
+	pump.add_child(body_m)
+	var handle := _make_box(Vector3(0.12, 0.12, 0.95), Color(0.88, 0.16, 0.16))
+	handle.position = Vector3(0.0, 1.45, 0.42)
+	pump.add_child(handle)
+	pump.add_child(_make_sign("💧 DESI HANDPUMP\nTouch for Cold Water Heal!", 2.5, Color(0.35, 0.92, 1.0)))
+	var cs := CollisionShape3D.new()
+	var ss := SphereShape3D.new()
+	ss.radius = 2.4
+	cs.shape = ss
+	pump.add_child(cs)
+	pump.body_entered.connect(func(b):
+		if b is CharacterBody3D and b.is_multiplayer_authority():
+			if "current_health" in b and "max_health" in b:
+				b.set("current_health", b.get("max_health"))
+			var fm: Node = b.get("fun_manager")
+			if is_instance_valid(fm) and fm.has_method("show_popup"):
+				fm.show_popup("💧 THANDA PAANI! FULL HP RESTORED!", Color(0.3, 0.92, 1.0))
+	)
+	add_child(pump)
+
+func _spawn_mela_ferris_wheel(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.name = "MelaFerrisWheel"
+	root.position = pos
+	add_child(root)
+
+	# A-frame support legs
+	var leg_l := _make_box(Vector3(0.6, 15.0, 0.6), Color(0.95, 0.82, 0.14))
+	leg_l.position = Vector3(-3.2, 7.2, 0.0)
+	leg_l.rotation_degrees.z = -14.0
+	root.add_child(leg_l)
+	var leg_r := _make_box(Vector3(0.6, 15.0, 0.6), Color(0.95, 0.82, 0.14))
+	leg_r.position = Vector3(3.2, 7.2, 0.0)
+	leg_r.rotation_degrees.z = 14.0
+	root.add_child(leg_r)
+
+	ferris_wheel_hub = Node3D.new()
+	ferris_wheel_hub.position = Vector3(0.0, 14.5, 0.0)
+	root.add_child(ferris_wheel_hub)
+
+	var gondola_colors := [Color(1.0, 0.2, 0.3), Color(0.15, 0.85, 0.95), Color(1.0, 0.85, 0.1), Color(0.55, 0.25, 1.0), Color(0.2, 0.92, 0.35), Color(1.0, 0.45, 0.1)]
+	for i in range(8):
+		var ang: float = float(i) * (TAU / 8.0)
+		var spoke := _make_box(Vector3(0.22, 10.5, 0.22), Color(0.95, 0.95, 0.98))
+		spoke.rotation.z = ang
+		ferris_wheel_hub.add_child(spoke)
+		var cab := _make_box(Vector3(1.8, 1.8, 1.8), gondola_colors[i % gondola_colors.size()], 0.8)
+		cab.position = Vector3(cos(ang) * 10.2, sin(ang) * 10.2, 0.0)
+		ferris_wheel_hub.add_child(cab)
+	root.add_child(_make_sign("🎡 DESI MELA GIANT WHEEL", 26.5, Color(1.0, 0.82, 0.18)))
+
+func _spawn_temple_bell(pos: Vector3) -> void:
+	var area := Area3D.new()
+	area.name = "TempleBell"
+	area.position = pos
+	var arch_l := _make_box(Vector3(0.45, 4.2, 0.45), Color(0.95, 0.42, 0.10))
+	arch_l.position = Vector3(-1.4, 2.1, 0.0)
+	area.add_child(arch_l)
+	var arch_r := _make_box(Vector3(0.45, 4.2, 0.45), Color(0.95, 0.42, 0.10))
+	arch_r.position = Vector3(1.4, 2.1, 0.0)
+	area.add_child(arch_r)
+	var top_bar := _make_box(Vector3(3.4, 0.45, 0.6), Color(0.95, 0.42, 0.10))
+	top_bar.position = Vector3(0.0, 4.2, 0.0)
+	area.add_child(top_bar)
+	var bell := _make_box(Vector3(0.75, 0.95, 0.75), Color(1.0, 0.84, 0.12), 1.0)
+	bell.position = Vector3(0.0, 3.2, 0.0)
+	area.add_child(bell)
+	area.add_child(_make_sign("🔔 RING TEMPLE BELL\nSpeed + Super Jump Blessing!", 5.2, Color(1.0, 0.88, 0.25)))
+	var cs := CollisionShape3D.new()
+	var ss := SphereShape3D.new()
+	ss.radius = 2.8
+	cs.shape = ss
+	area.add_child(cs)
+	area.body_entered.connect(func(b):
+		if b is CharacterBody3D and b.is_multiplayer_authority():
+			var tw := create_tween()
+			tw.tween_property(bell, "rotation_degrees:z", 28.0, 0.12)
+			tw.tween_property(bell, "rotation_degrees:z", -24.0, 0.16)
+			tw.tween_property(bell, "rotation_degrees:z", 0.0, 0.16)
+			var fm: Node = b.get("fun_manager")
+			if is_instance_valid(fm):
+				fm.set("super_jump_timer", 20.0)
+				if fm.has_method("show_popup"):
+					fm.show_popup("🔔 DING! GOLDEN BLESSING: SUPER JUMP FOR 20s!", Color(1.0, 0.9, 0.2))
+	)
+	add_child(area)
+
+func _spawn_fire_hydrant(pos: Vector3) -> void:
+	var h := Area3D.new()
+	h.name = "FireHydrant"
+	h.position = pos
+	var m := _make_box(Vector3(0.45, 1.05, 0.45), Color(0.95, 0.14, 0.14))
+	m.position = Vector3(0.0, 0.52, 0.0)
+	h.add_child(m)
+	var cs := CollisionShape3D.new()
+	var ss := SphereShape3D.new()
+	ss.radius = 1.6
+	cs.shape = ss
+	h.add_child(cs)
+	h.body_entered.connect(func(b):
+		if b is CharacterBody3D and not h.get_meta("burst", false):
+			h.set_meta("burst", true)
+			m.visible = false
+			var jet := CPUParticles3D.new()
+			jet.amount = 22
+			jet.lifetime = 0.85
+			jet.direction = Vector3(0.0, 1.0, 0.0)
+			jet.spread = 14.0
+			jet.initial_velocity_min = 9.0
+			jet.initial_velocity_max = 14.0
+			var sm := SphereMesh.new()
+			sm.radius = 0.2
+			sm.height = 0.4
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.35, 0.82, 1.0, 0.82)
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			sm.material = mat
+			jet.mesh = sm
+			h.add_child(jet)
+			(b as CharacterBody3D).velocity.y = 14.0
+	)
+	add_child(h)

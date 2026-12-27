@@ -25,10 +25,17 @@ func _apply_mode(mode: int, force: bool = false):
 	if mode == 0:
 		# Clean, sunny Dude Theft Wars daylight (no washed-out grey)
 		light_color = Color(1.0, 0.96, 0.86)
-		light_energy = 1.42
+		light_energy = 1.55
+		shadow_enabled = true
+		shadow_blur = 1.6
 		if world_env:
 			world_env.adjustment_enabled = true
-			world_env.adjustment_saturation = 1.36
+			world_env.adjustment_saturation = 1.44
+			world_env.glow_enabled = true
+			world_env.glow_intensity = 0.45
+			world_env.glow_bloom = 0.14
+			world_env.tonemap_mode = Environment.TONE_MAPPER_ACES
+			world_env.tonemap_exposure = 1.08
 			world_env.adjustment_contrast = 1.1
 			world_env.adjustment_brightness = 1.06
 			world_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR

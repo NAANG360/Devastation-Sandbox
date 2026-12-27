@@ -7,284 +7,420 @@ extends CanvasLayer
 @onready var color_grid = find_child("ColorGrid", true, false)
 @onready var keypad_grid = find_child("KeypadGrid", true, false)
 
-var number_display: Node = null 
-var on_screen_y: float
-var off_screen_y: float
+var number_display: Label = null
+var phone_frame: PanelContainer = null
+var garage_screen: Control = null
+var on_screen_y: float = 0.0
+var off_screen_y: float = 900.0
 var is_open: bool = false
-var phone_tween: Tween 
-var close_bg: Button 
+var phone_tween: Tween = null
+var close_bg: Button = null
 
-var available_car_colors = [Color.RED, Color.BLUE, Color.GREEN, Color.BLACK, Color.WHITE, Color.YELLOW, Color.CYAN, Color.MAGENTA, Color.ORANGE]
+const PHONE_W: float = 276.0
+const PHONE_H: float = 468.0
 
-func _ready():
+const AVAILABLE_CAR_COLORS := [
+	Color(0.92, 0.16, 0.16), Color(0.14, 0.48, 0.96), Color(0.14, 0.78, 0.34),
+	Color(0.10, 0.10, 0.12), Color(0.96, 0.96, 0.98), Color(0.98, 0.82, 0.12),
+	Color(0.10, 0.86, 0.92), Color(0.72, 0.22, 0.96), Color(0.98, 0.48, 0.10)
+]
+
+const GARAGE_VEHICLES := [
+	{"label": "🚙 Range Rover", "type": "car", "res": "res://Rangerover.tscn"},
+	{"label": "🚜 Defender 110", "type": "car", "res": "res://defender.tscn"},
+	{"label": "🚘 Land Rover", "type": "car", "res": "res://landrover.tscn"},
+	{"label": "🏎️ Cube Car", "type": "car", "res": "res://cube_car.tscn"},
+	{"label": "🚌 Desi Bus", "type": "car", "res": "res://bus.tscn"},
+	{"label": "🚓 Police Cruiser", "type": "car", "res": "res://police_car.tscn"},
+	{"label": "✈️ Eagle Plane", "type": "plane", "res": "eagle"},
+	{"label": "🛩️ Light Plane", "type": "plane", "res": "light"},
+	{"label": "🛫 Airliner Jet", "type": "plane", "res": "jet1"},
+	{"label": "🚁 City Chopper", "type": "plane", "res": "heli1"},
+	{"label": "🚁 Attack Heli", "type": "plane", "res": "heli2"}
+]
+
+func _ready() -> void:
+	layer = 55
 	close_bg = Button.new()
-	close_bg.set_anchors_preset(Control.PRESET_FULL_RECT) 
-	close_bg.modulate.a = 0.0 
+	close_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	close_bg.modulate.a = 0.0
 	close_bg.focus_mode = Control.FOCUS_NONE
 	close_bg.pressed.connect(toggle_phone)
 	add_child(close_bg)
-	move_child(close_bg, 0) 
+	move_child(close_bg, 0)
 	close_bg.hide()
-	
-	await get_tree().process_frame
-	if not is_inside_tree(): return
-	
-	number_display = find_child("NumberDisplay", true, false)
-	if not number_display and dialer_screen: number_display = _find_label_fallback(dialer_screen)
-	
-	if number_display:
-		if number_display is Label or number_display is LineEdit: number_display.add_theme_color_override("font_color", Color.BLACK)
-		elif number_display is RichTextLabel: number_display.add_theme_color_override("default_color", Color.BLACK)
-	
-	if phone_container:
-		on_screen_y = phone_container.position.y
-		off_screen_y = on_screen_y + 1500.0 
-		phone_container.position.y = off_screen_y
+
+	# Hide legacy unevenly scaled nodes and build a razor-clean, uniform clipped smartphone frame!
+	if is_instance_valid(phone_container):
 		phone_container.hide()
-	
+
+	_build_uniform_phone()
 	_go_to_home()
-	
-	var d_btn = find_child("DialerAppBtn", true, false)
-	if d_btn: d_btn.pressed.connect(_open_dialer)
-	var c_btn = find_child("ColorAppBtn", true, false)
-	if c_btn: c_btn.pressed.connect(_open_color_app)
-	if phone_container:
-		for h_btn in phone_container.find_children("HomeBtn", "Button", true, false): h_btn.pressed.connect(_go_to_home)
-	
-	_setup_color_buttons()
-	_setup_dialer_buttons()
-	_add_fun_codes_hint()
 
-func _find_label_fallback(node: Node) -> Node:
-	if node == null: return null
-	if node is Label or node is LineEdit or node is RichTextLabel or node is TextEdit: return node
-	for child in node.get_children():
-		if child.name == "KeypadGrid" or child is GridContainer or child is Button: continue
-		var found = _find_label_fallback(child)
-		if found: return found
-	return null
+func _make_style(bg: Color, radius: int = 16, border_col: Color = Color(0, 0, 0, 0), border_w: int = 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.corner_radius_top_left = radius
+	s.corner_radius_top_right = radius
+	s.corner_radius_bottom_left = radius
+	s.corner_radius_bottom_right = radius
+	if border_w > 0:
+		s.border_width_left = border_w
+		s.border_width_right = border_w
+		s.border_width_top = border_w
+		s.border_width_bottom = border_w
+		s.border_color = border_col
+	return s
 
-func _input(event):
+func _build_uniform_phone() -> void:
+	phone_frame = PanelContainer.new()
+	phone_frame.name = "UniformPhoneFrame"
+	phone_frame.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	phone_frame.custom_minimum_size = Vector2(PHONE_W, PHONE_H)
+	phone_frame.size = Vector2(PHONE_W, PHONE_H)
+	phone_frame.offset_left = -(PHONE_W + 24.0)
+	phone_frame.offset_right = -24.0
+	phone_frame.offset_top = -(PHONE_H + 22.0)
+	phone_frame.offset_bottom = -22.0
+	phone_frame.clip_contents = true
+	phone_frame.add_theme_stylebox_override("panel", _make_style(Color(0.08, 0.09, 0.13, 0.97), 28, Color(0.55, 0.34, 0.98, 0.9), 3))
+	add_child(phone_frame)
+
+	var root_vbox := VBoxContainer.new()
+	root_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root_vbox.add_theme_constant_override("separation", 6)
+	phone_frame.add_child(root_vbox)
+
+	# Status Bar
+	var top_bar := Label.new()
+	top_bar.text = "  9:41   NAAN-OS 5G   🔋100%"
+	top_bar.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top_bar.add_theme_font_size_override("font_size", 12)
+	top_bar.add_theme_color_override("font_color", Color(0.82, 0.85, 0.95))
+	root_vbox.add_child(top_bar)
+
+	# Fixed-size Screen Stack (every app shares exact same size!)
+	var screen_stack := Control.new()
+	screen_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	screen_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	screen_stack.clip_contents = true
+	root_vbox.add_child(screen_stack)
+
+	# --- 1. HOME SCREEN ---
+	home_screen = VBoxContainer.new()
+	home_screen.name = "UniformHome"
+	home_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	home_screen.add_theme_constant_override("separation", 12)
+	screen_stack.add_child(home_screen)
+
+	var home_title := Label.new()
+	home_title.text = "📱 SANDBOX PHONE"
+	home_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	home_title.add_theme_font_size_override("font_size", 16)
+	home_title.add_theme_color_override("font_color", Color(0.95, 0.96, 1.0))
+	home_screen.add_child(home_title)
+
+	var app_grid := GridContainer.new()
+	app_grid.columns = 2
+	app_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	app_grid.add_theme_constant_override("h_separation", 14)
+	app_grid.add_theme_constant_override("v_separation", 14)
+	home_screen.add_child(app_grid)
+
+	_add_app_tile(app_grid, "📞\nDialer", Color(0.14, 0.62, 0.28), _open_dialer)
+	_add_app_tile(app_grid, "🚗✈️\nGarage", Color(0.18, 0.42, 0.92), _open_garage)
+	_add_app_tile(app_grid, "🎨\nPaint", Color(0.74, 0.22, 0.86), _open_color_app)
+	_add_app_tile(app_grid, "🎯\nMission", Color(0.92, 0.68, 0.08), _start_phone_mission)
+
+	# --- 2. DIALER SCREEN ---
+	dialer_screen = VBoxContainer.new()
+	dialer_screen.name = "UniformDialer"
+	dialer_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dialer_screen.add_theme_constant_override("separation", 6)
+	screen_stack.add_child(dialer_screen)
+
+	var disp_panel := PanelContainer.new()
+	disp_panel.add_theme_stylebox_override("panel", _make_style(Color(0.92, 0.95, 0.98), 10))
+	dialer_screen.add_child(disp_panel)
+	number_display = Label.new()
+	number_display.text = ""
+	number_display.custom_minimum_size = Vector2(0, 34)
+	number_display.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	number_display.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	number_display.add_theme_font_size_override("font_size", 18)
+	number_display.add_theme_color_override("font_color", Color(0.08, 0.08, 0.12))
+	disp_panel.add_child(number_display)
+
+	keypad_grid = GridContainer.new()
+	keypad_grid.columns = 3
+	keypad_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	keypad_grid.add_theme_constant_override("h_separation", 10)
+	keypad_grid.add_theme_constant_override("v_separation", 8)
+	dialer_screen.add_child(keypad_grid)
+
+	for key in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "CLR", "0", "CALL"]:
+		var btn := Button.new()
+		btn.text = key
+		btn.custom_minimum_size = Vector2(68, 44)
+		btn.focus_mode = Control.FOCUS_NONE
+		var col := Color(0.18, 0.20, 0.28)
+		if key == "CALL": col = Color(0.12, 0.68, 0.24)
+		elif key == "CLR": col = Color(0.82, 0.18, 0.18)
+		btn.add_theme_stylebox_override("normal", _make_style(col, 14))
+		btn.add_theme_stylebox_override("hover", _make_style(col.lightened(0.15), 14))
+		btn.add_theme_stylebox_override("pressed", _make_style(col.darkened(0.15), 14))
+		if key == "CALL": btn.pressed.connect(_on_call_pressed)
+		elif key == "CLR": btn.pressed.connect(_on_clear_pressed)
+		else: btn.pressed.connect(_on_numpad_pressed.bind(key))
+		keypad_grid.add_child(btn)
+
+	var hint := Label.new()
+	hint.text = "7771-7774 Cars | 9999 Random Car | 8080 Plane\n1111 Ramp | 2222 Barrels | 3333 MoonG | 4444 Clear★"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 10)
+	hint.add_theme_color_override("font_color", Color(0.75, 0.80, 0.92))
+	dialer_screen.add_child(hint)
+
+	# --- 3. GARAGE SCREEN (ONE-TAP CARS & PLANES!) ---
+	garage_screen = ScrollContainer.new()
+	garage_screen.name = "UniformGarage"
+	garage_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	screen_stack.add_child(garage_screen)
+
+	var g_vbox := VBoxContainer.new()
+	g_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g_vbox.add_theme_constant_override("separation", 6)
+	garage_screen.add_child(g_vbox)
+
+	for item in GARAGE_VEHICLES:
+		var vb := Button.new()
+		vb.text = str(item["label"])
+		vb.custom_minimum_size = Vector2(228, 36)
+		vb.focus_mode = Control.FOCUS_NONE
+		var is_plane: bool = str(item["type"]) == "plane"
+		var bcol := Color(0.16, 0.34, 0.72) if is_plane else Color(0.24, 0.18, 0.56)
+		vb.add_theme_stylebox_override("normal", _make_style(bcol, 10))
+		vb.add_theme_stylebox_override("hover", _make_style(bcol.lightened(0.16), 10))
+		vb.pressed.connect(_spawn_garage_item.bind(item))
+		g_vbox.add_child(vb)
+
+	# --- 4. PAINT SHOP SCREEN ---
+	color_screen = VBoxContainer.new()
+	color_screen.name = "UniformColor"
+	color_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	color_screen.add_theme_constant_override("separation", 12)
+	screen_stack.add_child(color_screen)
+
+	var c_lbl := Label.new()
+	c_lbl.text = "🎨 TAP TO PAINT YOUR CAR"
+	c_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c_lbl.add_theme_font_size_override("font_size", 14)
+	color_screen.add_child(c_lbl)
+
+	color_grid = GridContainer.new()
+	color_grid.columns = 3
+	color_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	color_grid.add_theme_constant_override("h_separation", 14)
+	color_grid.add_theme_constant_override("v_separation", 14)
+	color_screen.add_child(color_grid)
+
+	for paint_col in AVAILABLE_CAR_COLORS:
+		var cb := Button.new()
+		cb.custom_minimum_size = Vector2(58, 58)
+		cb.focus_mode = Control.FOCUS_NONE
+		cb.add_theme_stylebox_override("normal", _make_style(paint_col, 29, Color.WHITE, 2))
+		cb.pressed.connect(_paint_car.bind(paint_col))
+		color_grid.add_child(cb)
+
+	# Bottom Home Navigation Bar (identical on every screen!)
+	var home_btn := Button.new()
+	home_btn.text = "🏠 HOME"
+	home_btn.custom_minimum_size = Vector2(0, 38)
+	home_btn.focus_mode = Control.FOCUS_NONE
+	home_btn.add_theme_stylebox_override("normal", _make_style(Color(0.16, 0.17, 0.24), 12))
+	home_btn.pressed.connect(_go_to_home)
+	root_vbox.add_child(home_btn)
+
+	await get_tree().process_frame
+	if is_instance_valid(phone_frame):
+		on_screen_y = phone_frame.position.y
+		off_screen_y = on_screen_y + PHONE_H + 120.0
+		phone_frame.position.y = off_screen_y
+		phone_frame.hide()
+
+func _add_app_tile(grid: GridContainer, title: String, col: Color, cb: Callable) -> void:
+	var btn := Button.new()
+	btn.text = title
+	btn.custom_minimum_size = Vector2(102, 92)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.add_theme_font_size_override("font_size", 16)
+	btn.add_theme_stylebox_override("normal", _make_style(col, 18))
+	btn.add_theme_stylebox_override("hover", _make_style(col.lightened(0.15), 18))
+	btn.pressed.connect(cb)
+	grid.add_child(btn)
+
+func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_up"):
 		var focused = get_viewport().gui_get_focus_owner()
 		if focused is LineEdit or focused is TextEdit:
 			return
 		toggle_phone()
 
-func _on_numpad_pressed(digit: String):
-	if number_display:
-		if "Ad" in number_display.text or "!" in number_display.text or "No" in number_display.text or "Maxed" in number_display.text or "Delivered" in number_display.text or "Err" in number_display.text:
+func _on_numpad_pressed(digit: String) -> void:
+	if is_instance_valid(number_display):
+		if number_display.text.length() > 8 or not number_display.text.is_valid_int():
 			number_display.text = ""
 		number_display.text += digit
 
-func _on_clear_pressed():
-	if number_display: number_display.text = ""
+func _on_clear_pressed() -> void:
+	if is_instance_valid(number_display):
+		number_display.text = ""
 
-func _create_round_style(bg_color: Color) -> StyleBoxFlat:
-	var style = StyleBoxFlat.new()
-	style.bg_color = bg_color
-	style.corner_radius_top_left = 100
-	style.corner_radius_top_right = 100
-	style.corner_radius_bottom_left = 100
-	style.corner_radius_bottom_right = 100
-	if bg_color == Color.BLACK:
-		style.border_width_bottom = 2
-		style.border_width_top = 2
-		style.border_width_left = 2
-		style.border_width_right = 2
-		style.border_color = Color.GRAY
-	return style
-
-func _setup_dialer_buttons():
-	if not keypad_grid: return
-	for child in keypad_grid.get_children():
-		keypad_grid.remove_child(child)
-		child.queue_free()
-	var keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "CLR", "0", "CALL"]
-	for key in keys:
-		var btn = Button.new()
-		btn.text = key
-		btn.custom_minimum_size = Vector2(60, 60)
-		btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER | Control.SIZE_EXPAND
-		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER | Control.SIZE_EXPAND
-		btn.focus_mode = Control.FOCUS_NONE 
-		var base_col = Color(0.15, 0.15, 0.15) 
-		if key == "CALL": base_col = Color(0.1, 0.6, 0.1)
-		elif key == "CLR": base_col = Color(0.8, 0.1, 0.1)
-		btn.add_theme_stylebox_override("normal", _create_round_style(base_col))
-		btn.add_theme_stylebox_override("hover", _create_round_style(base_col.lightened(0.2))) 
-		btn.add_theme_stylebox_override("pressed", _create_round_style(base_col.darkened(0.2)))
-		btn.add_theme_stylebox_override("focus", _create_round_style(base_col)) 
-		if key == "CALL": btn.pressed.connect(_on_call_pressed)
-		elif key == "CLR": btn.pressed.connect(_on_clear_pressed)
-		else: btn.pressed.connect(_on_numpad_pressed.bind(key))
-		keypad_grid.add_child(btn)
-
-func _setup_color_buttons():
-	if not color_grid: return
-	for child in color_grid.get_children():
-		color_grid.remove_child(child)
-		child.queue_free()
-	color_grid.columns = 3 
-	for paint_color in available_car_colors:
-		var btn = Button.new()
-		btn.custom_minimum_size = Vector2(50, 50) 
-		btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.add_theme_stylebox_override("normal", _create_round_style(paint_color))
-		btn.add_theme_stylebox_override("hover", _create_round_style(paint_color.lightened(0.2)))
-		btn.add_theme_stylebox_override("pressed", _create_round_style(paint_color.darkened(0.2)))
-		btn.add_theme_stylebox_override("focus", _create_round_style(paint_color))
-		btn.pressed.connect(_paint_car.bind(paint_color))
-		color_grid.add_child(btn)
-
-func _add_fun_codes_hint():
-	if not is_instance_valid(dialer_screen):
+func _spawn_garage_item(item: Dictionary) -> void:
+	var p := _get_local_player()
+	if not is_instance_valid(p):
 		return
-	var hint := Label.new()
-	hint.name = "FunCodesHint"
-	hint.text = "FREE: 1111 Ramp | 2222 Barrels | 3333 MoonG | 4444 Clear★ | 1234 Sky\n5555 Overdrive | 6666 3★ | 7777 Rain | 8888 Crate | 2468 Bowl | 3690 Neon | 0000 Fun"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 11)
-	hint.add_theme_color_override("font_color", Color(0.15, 0.15, 0.2))
-	dialer_screen.add_child(hint)
+	var typ: String = str(item["type"])
+	var res: String = str(item["res"])
+	if typ == "plane":
+		var fwd: Vector3 = -p.global_transform.basis.z.normalized()
+		fwd.y = 0.0
+		var pos: Vector3 = p.global_position + fwd * 12.0 + Vector3(0.0, 2.0, 0.0)
+		FlyableAircraft.spawn_aircraft(get_tree().current_scene, res, pos, p.rotation.y)
+		var fun: Node = p.get("fun_manager")
+		if is_instance_valid(fun) and fun.has_method("show_popup"):
+			fun.show_popup("✈️ " + str(item["label"]) + " DELIVERED!", Color(0.35, 0.9, 1.0))
+	else:
+		if p.has_method("spawn_specific_car"):
+			p.spawn_specific_car(res)
+	toggle_phone()
 
-func _on_call_pressed():
-	if not number_display: return
-	var code = number_display.text.strip_edges()
+func _start_phone_mission() -> void:
+	if get_tree() and get_tree().current_scene:
+		var pm := get_tree().current_scene.find_child("PayphoneMissionManager", true, false)
+		if is_instance_valid(pm) and pm.has_method("start_next_mission"):
+			pm.start_next_mission()
+	toggle_phone()
+
+func _on_call_pressed() -> void:
+	if not is_instance_valid(number_display):
+		return
+	var code: String = number_display.text.strip_edges()
 	var local_player: Node = _get_local_player()
 	var fun: Node = local_player.get("fun_manager") if is_instance_valid(local_player) else null
 
-	if code == "1111":
-		if is_instance_valid(fun) and fun.has_method("spawn_stunt_ramp_ahead"):
-			fun.spawn_stunt_ramp_ahead()
+	# Direct non-map car & plane spawning (no silent AdMob deadlock!)
+	var direct_cars := {
+		"7771": "res://cube_car.tscn",
+		"7772": "res://Rangerover.tscn",
+		"7773": "res://landrover.tscn",
+		"7774": "res://defender.tscn",
+		"7775": "res://bus.tscn",
+		"7776": "res://police_car.tscn"
+	}
+	if direct_cars.has(code):
+		if is_instance_valid(local_player) and local_player.has_method("spawn_specific_car"):
+			local_player.spawn_specific_car(str(direct_cars[code]))
+		number_display.text = "Car Delivered!"
+		toggle_phone()
+	elif code == "9999":
+		var all_c := ["res://cube_car.tscn", "res://Rangerover.tscn", "res://landrover.tscn", "res://defender.tscn", "res://bus.tscn"]
+		if is_instance_valid(local_player) and local_player.has_method("spawn_specific_car"):
+			local_player.spawn_specific_car(all_c[randi() % all_c.size()])
+		number_display.text = "Car Delivered!"
+		toggle_phone()
+	elif code == "8080":
+		_spawn_garage_item({"label": "Eagle Plane", "type": "plane", "res": "eagle"})
+	elif code == "1111":
+		if is_instance_valid(fun) and fun.has_method("spawn_stunt_ramp_ahead"): fun.spawn_stunt_ramp_ahead()
 		number_display.text = "Ramp Delivered!"
 		toggle_phone()
 	elif code == "2222":
-		if is_instance_valid(fun) and fun.has_method("spawn_barrel_cluster_ahead"):
-			fun.spawn_barrel_cluster_ahead()
-		number_display.text = "Barrels Delivered!"
+		if is_instance_valid(fun) and fun.has_method("spawn_barrel_cluster_ahead"): fun.spawn_barrel_cluster_ahead()
+		number_display.text = "Barrels Dropped!"
 		toggle_phone()
 	elif code == "3333":
-		if is_instance_valid(fun) and fun.has_method("toggle_moon_gravity"):
-			fun.toggle_moon_gravity()
+		if is_instance_valid(fun) and fun.has_method("toggle_moon_gravity"): fun.toggle_moon_gravity()
 		number_display.text = "Gravity Toggled!"
 		toggle_phone()
 	elif code == "4444":
-		if is_instance_valid(local_player) and local_player.has_method("rpc_clear_stars"):
-			local_player.rpc("rpc_clear_stars")
-		if is_instance_valid(fun) and fun.has_method("show_popup"):
-			fun.show_popup("🕶️ WANTED CLEARED!", Color(0.4, 1.0, 0.6))
+		if is_instance_valid(local_player) and local_player.has_method("rpc_clear_stars"): local_player.rpc("rpc_clear_stars")
 		number_display.text = "Stars Cleared!"
 		toggle_phone()
 	elif code == "5555":
-		if is_instance_valid(fun) and fun.has_method("activate_overdrive"):
-			fun.activate_overdrive()
+		if is_instance_valid(fun) and fun.has_method("activate_overdrive"): fun.activate_overdrive()
 		number_display.text = "Overdrive Active!"
 		toggle_phone()
 	elif code == "6666":
 		if is_instance_valid(local_player) and local_player.has_method("rpc_add_star"):
-			for _s in range(3):
-				local_player.rpc("rpc_add_star")
-		if is_instance_valid(fun) and fun.has_method("show_popup"):
-			fun.show_popup("🚨 3-STAR CHASE ACTIVATED!", Color(1.0, 0.25, 0.2))
+			for _s in range(3): local_player.rpc("rpc_add_star")
 		number_display.text = "3-Star Chase!"
 		toggle_phone()
 	elif code == "7777":
-		if is_instance_valid(fun) and fun.has_method("spawn_barrel_rain"):
-			fun.spawn_barrel_rain()
+		if is_instance_valid(fun) and fun.has_method("spawn_barrel_rain"): fun.spawn_barrel_rain()
 		number_display.text = "Barrel Rain!"
 		toggle_phone()
 	elif code == "8888":
-		if is_instance_valid(fun) and fun.has_method("spawn_chaos_crate_ahead"):
-			fun.spawn_chaos_crate_ahead()
+		if is_instance_valid(fun) and fun.has_method("spawn_chaos_crate_ahead"): fun.spawn_chaos_crate_ahead()
 		number_display.text = "Crate Dropped!"
 		toggle_phone()
 	elif code == "1234":
-		var sun: Node = get_tree().current_scene.find_child("DirectionalLight3D", true, false) if get_tree().current_scene else null
+		var sun := get_tree().current_scene.find_child("DirectionalLight3D", true, false) if get_tree().current_scene else null
 		if is_instance_valid(sun) and sun.has_method("cycle_time_preset"):
-			var mode_name: String = str(sun.cycle_time_preset())
-			if is_instance_valid(fun) and fun.has_method("show_popup"):
-				fun.show_popup(mode_name, Color(1.0, 0.88, 0.35))
+			sun.cycle_time_preset()
 		number_display.text = "Sky Switched!"
 		toggle_phone()
-	elif code == "2468":
-		var lcm: Node = get_tree().current_scene.find_child("LivingCityManager", true, false) if get_tree().current_scene else null
-		if is_instance_valid(lcm) and lcm.has_method("spawn_bowling_and_ball_ahead"):
-			lcm.spawn_bowling_and_ball_ahead()
-		number_display.text = "Toys Dropped!"
-		toggle_phone()
-	elif code == "3690":
-		var lcm2: Node = get_tree().current_scene.find_child("LivingCityManager", true, false) if get_tree().current_scene else null
-		if is_instance_valid(lcm2) and lcm2.has_method("toggle_car_neon"):
-			lcm2.toggle_car_neon()
-		number_display.text = "Car Neon!"
-		toggle_phone()
-	elif code == "0000":
-		if is_instance_valid(fun) and fun.has_method("toggle_playground_mode"):
-			fun.toggle_playground_mode()
-		number_display.text = "Playground Toggled!"
-		toggle_phone()
-	elif code in ["9999", "7771", "7772", "7773", "7774"]:
-		number_display.text = "Loading Ad..."
-		toggle_phone() 
-		
-		if get_node_or_null("/root/GlobalData"):
-			GlobalData.play_ad_for_code(code)
 	else:
 		number_display.text = "Invalid Code!"
 
 func _get_local_player() -> Node:
-	var uid = str(multiplayer.get_unique_id())
-	var p = get_tree().root.find_child(uid, true, false)
+	var uid := str(multiplayer.get_unique_id())
+	var p := get_tree().root.find_child(uid, true, false)
 	if p: return p
-	
-	var players = get_tree().get_nodes_in_group("player")
-	if players.is_empty(): players = get_tree().get_nodes_in_group("players")
-		
+	var players := get_tree().get_nodes_in_group("player")
 	for pl in players:
 		if pl.is_multiplayer_authority(): return pl
-	if not players.is_empty(): return players[0]
-		
-	p = get_tree().root.find_child("Player", true, false)
-	return p
+	return players[0] if not players.is_empty() else get_tree().root.find_child("Player", true, false)
 
-func _paint_car(new_color: Color):
-	var local_player = _get_local_player()
+func _paint_car(new_color: Color) -> void:
+	var local_player := _get_local_player()
 	if not is_instance_valid(local_player): return
 	var car = local_player.get("current_car")
-	if not is_instance_valid(car):
-		car = local_player.get("active_car_instance")
+	if not is_instance_valid(car): car = local_player.get("active_car_instance")
 	if is_instance_valid(car) and car.has_method("set_car_color"):
 		car.rpc("set_car_color", new_color)
 
-func toggle_phone():
-	if not phone_container: return
+func toggle_phone() -> void:
+	if not is_instance_valid(phone_frame): return
 	is_open = !is_open
 	if phone_tween and phone_tween.is_valid(): phone_tween.kill()
 	phone_tween = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if is_open:
-		close_bg.show() 
-		phone_container.show() 
-		phone_tween.tween_property(phone_container, "position:y", on_screen_y, 0.4)
+		close_bg.show()
+		phone_frame.show()
+		phone_tween.tween_property(phone_frame, "position:y", on_screen_y, 0.32)
 	else:
-		close_bg.hide() 
-		phone_tween.tween_property(phone_container, "position:y", off_screen_y, 0.4)
-		phone_tween.tween_callback(phone_container.hide) 
+		close_bg.hide()
+		phone_tween.tween_property(phone_frame, "position:y", off_screen_y, 0.28)
+		phone_tween.tween_callback(phone_frame.hide)
 		_go_to_home()
 
-func _go_to_home():
-	if home_screen: home_screen.show()
-	if dialer_screen: dialer_screen.hide()
-	if color_screen: color_screen.hide()
-	if number_display: number_display.text = ""
+func _go_to_home() -> void:
+	if is_instance_valid(home_screen): home_screen.show()
+	if is_instance_valid(dialer_screen): dialer_screen.hide()
+	if is_instance_valid(color_screen): color_screen.hide()
+	if is_instance_valid(garage_screen): garage_screen.hide()
+	if is_instance_valid(number_display): number_display.text = ""
 
-func _open_dialer():
-	if home_screen: home_screen.hide()
-	if dialer_screen: dialer_screen.show()
+func _open_dialer() -> void:
+	if is_instance_valid(home_screen): home_screen.hide()
+	if is_instance_valid(dialer_screen): dialer_screen.show()
 
-func _open_color_app():
-	if home_screen: home_screen.hide()
-	if color_screen: color_screen.show()
+func _open_garage() -> void:
+	if is_instance_valid(home_screen): home_screen.hide()
+	if is_instance_valid(garage_screen): garage_screen.show()
+
+func _open_color_app() -> void:
+	if is_instance_valid(home_screen): home_screen.hide()
+	if is_instance_valid(color_screen): color_screen.show()

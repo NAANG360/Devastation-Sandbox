@@ -30,8 +30,8 @@ var gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
 @onready var is_admin = get_tree().root.get_meta("is_admin", false)
 @onready var abilities = get_node_or_null("AbilitiesManager")
 
-var max_health = 100.0
-var current_health = 100.0
+var max_health = 350.0
+var current_health = 350.0
 var last_y_velocity = 0.0
 var is_dead = false 
 @onready var health_bar = $CanvasLayer/ProgressBar 
@@ -65,6 +65,25 @@ var active_chibaku_area: Area3D = null
 @export var nine_tails_scene: PackedScene 
 var is_riding: bool = false
 var my_beast: Node3D = null
+var kurama_hp: float = 2500.0
+var kurama_max_hp: float = 2500.0
+var kurama_phase2: bool = false
+var kurama_susanoo_node: Node3D = null
+var kurama_boss_ui: CanvasLayer = null
+var kurama_boss_bar: ProgressBar = null
+var kurama_boss_lbl: Label = null
+var stylized_player_rig: Node3D = null
+var remote_anim_clock: float = 0.0
+var remote_last_pos: Vector3 = Vector3.ZERO
+var is_traveling_map: bool = false
+var active_rasenshuriken: Node3D = null
+var rasenshuriken_state: String = "NONE" # NONE, CHARGING, FLYING
+var rasenshuriken_charge: float = 0.0
+var rasenshuriken_vel: Vector3 = Vector3.ZERO
+var rasenshuriken_hp: float = 120.0
+var all_fiction_btn: Button = null
+var rasen_btn: Button = null
+var emote_dancing: bool = false
 
 @export var police_npc_scene: PackedScene
 @export var police_car_scene: PackedScene 
@@ -194,6 +213,7 @@ func _ready():
 				rifle_model.get_parent().remove_child(rifle_model)
 				player_model.add_child(rifle_model)
 				rifle_model.position = Vector3(0.4, 1.0, 0.4)
+		_setup_stylized_player_model(false)
 		rpc_equip_weapon("Fists")
 		return
 	else:
@@ -223,6 +243,7 @@ func _ready():
 		add_child(city_map_ui)
 			
 	if health_bar:
+		health_bar.max_value = max_health
 		health_bar.max_value = max_health
 		health_bar.value = current_health
 		
@@ -367,9 +388,12 @@ func _ready():
 	if admin_ui:
 		for btn in admin_ui.find_children("*", "Button", true, false): btn.focus_mode = Control.FOCUS_NONE
 			
+	_setup_stylized_player_model(true)
 	if is_instance_valid(player_model) and is_instance_valid(cam):
 		_force_model_to_layer_two(player_model)
-		cam.set_cull_mask_value(2, false) 
+		cam.set_cull_mask_value(2, false)
+	if is_admin:
+		_inject_new_admin_buttons()
 		
 	call_deferred("_setup_chat_interceptor")
 	
@@ -378,7 +402,13 @@ func _ready():
 		minimap_pointer.set_layer_mask_value(2, true)
 
 func _setup_chat_interceptor():
-	if not is_multiplayer_authority(): return 
+	if is_traveling_map:
+		velocity = Vector3.ZERO
+		return
+	_tick_kurama_and_rasenshuriken(delta)
+	if not is_multiplayer_authority():
+		_animate_remote_player(delta)
+		return 
 	var active_scene = get_tree().current_scene
 	if not active_scene: return
 	
@@ -1199,7 +1229,7 @@ func rpc_perform_attack(w_name: String, origin: Vector3, dir: Vector3):
 		if is_instance_valid(shotgun_anim):
 			shotgun_anim.stop() 
 			shotgun_anim.play("ShotgunAction") 
-		for i in range(6): _rpc_hitscan(origin, dir, 30.0, 15.0, 0.05)
+		for i in range(6): _rpc_hitscan(origin, dir, 36.0, 36.0, 0.045)
 		if cam and is_multiplayer_authority():
 			var shake = create_tween()
 			shake.tween_property(cam, "rotation_degrees:x", cam.rotation_degrees.x + 2.0, 0.05)
@@ -1213,7 +1243,7 @@ func rpc_perform_attack(w_name: String, origin: Vector3, dir: Vector3):
 				var recoil = create_tween()
 				recoil.tween_property(rifle_model, "rotation_degrees:x", orig_rot.x + 5.0, 0.02)
 				recoil.tween_property(rifle_model, "rotation_degrees:x", orig_rot.x, 0.05)
-			_rpc_hitscan(origin, dir, 150.0, 15.0, 0.01)
+			_rpc_hitscan(origin, dir, 165.0, 52.0, 0.008)
 			if cam and is_multiplayer_authority():
 				var shake = create_tween()
 				shake.tween_property(cam, "rotation_degrees:x", cam.rotation_degrees.x + 0.5, 0.02)
@@ -1240,23 +1270,23 @@ func rpc_perform_attack(w_name: String, origin: Vector3, dir: Vector3):
 	elif w_name == "SMG":
 		for _s in range(4):
 			if gun_sound: gun_sound.play()
-			_rpc_hitscan(origin, dir, 95.0, 14.0, 0.014)
+			_rpc_hitscan(origin, dir, 110.0, 38.0, 0.012)
 			await get_tree().create_timer(0.055).timeout
 
 	elif w_name == "Sniper":
 		if gun_sound: gun_sound.play()
-		_rpc_hitscan(origin, dir, 220.0, 160.0, 0.0)
+		_rpc_hitscan(origin, dir, 260.0, 260.0, 0.0)
 		if is_instance_valid(fun_manager): fun_manager.trigger_shake(0.2, 0.14)
 
 	elif w_name == "Minigun":
 		for _m in range(5):
 			if gun_sound: gun_sound.play()
-			_rpc_hitscan(origin, dir, 110.0, 12.0, 0.02)
+			_rpc_hitscan(origin, dir, 125.0, 34.0, 0.018)
 			await get_tree().create_timer(0.04).timeout
 
 	elif w_name == "Plasma":
 		if gun_sound: gun_sound.play()
-		_rpc_hitscan(origin, dir, 140.0, 65.0, 0.005)
+		_rpc_hitscan(origin, dir, 160.0, 115.0, 0.004)
 		if is_instance_valid(fun_manager): fun_manager.trigger_shake(0.08, 0.08)
 
 	elif w_name == "Impulse":
@@ -1302,7 +1332,7 @@ func rpc_perform_attack(w_name: String, origin: Vector3, dir: Vector3):
 		ftw.tween_property(fb, "scale", Vector3(2.8, 2.8, 2.8), 0.28)
 		ftw.tween_property(fmat, "albedo_color:a", 0.0, 0.3)
 		ftw.chain().tween_callback(fb.queue_free)
-		_rpc_hitscan(origin, dir, 14.0, 35.0, 0.08)
+		_rpc_hitscan(origin, dir, 14.0, 75.0, 0.06)
 
 	elif w_name == "RPG":
 		if gun_sound: gun_sound.play()
@@ -1616,39 +1646,49 @@ func show_travel_menu():
 
 func _teleport_travel(dim_x: float, map_path: String):
 	hide_travel_menu()
-	if not get_tree().current_scene: return
-	var map_loader = get_tree().current_scene.get_node_or_null("MapLoader")
-	
-	var net_y = 0.0
-	if get_parent() and "global_position" in get_parent(): net_y = get_parent().global_position.y
-	var map_pos = Vector3(dim_x, net_y, 0)
-	
-	if map_path == "":
-		if map_loader and map_loader.has_method("load_client_map"): map_loader.load_client_map("", Vector3.ZERO)
-	else:
-		if map_loader and map_loader.has_method("load_client_map"): map_loader.load_client_map(map_path, map_pos)
-		
-	global_position = map_pos + Vector3(0, 120, 0)
+	if not get_tree().current_scene or is_traveling_map: return
+	is_traveling_map = true
 	velocity = Vector3.ZERO
-	if is_instance_valid(fun_manager) and fun_manager.has_method("grant_fall_safety"):
-		fun_manager.grant_fall_safety(5.0)
-	for _f in range(5):
-		await get_tree().physics_frame
-		if not is_inside_tree(): return
-	var dest = _get_dynamic_spawn_point()
-	
-	if is_riding and is_instance_valid(my_beast): my_beast.global_position = dest
-	else: global_position = dest
-	
-	velocity = Vector3.ZERO
-	is_dashing = false
-	is_ragdolling = false
-	is_flying = false
-	is_drowning = false
-	is_basic_flying = false
-	last_y_velocity = 0.0
-	
-	if push_sound: push_sound.play()
+	var dest_label: String = "City" if map_path == "" else map_path.get_file().get_basename().capitalize()
+
+	var finish_travel := func():
+		if not is_inside_tree() or not get_tree().current_scene:
+			is_traveling_map = false
+			return
+		var map_loader = get_tree().current_scene.get_node_or_null("MapLoader")
+		var net_y = 0.0
+		if get_parent() and "global_position" in get_parent(): net_y = get_parent().global_position.y
+		var map_pos = Vector3(dim_x, net_y, 0)
+
+		if map_path == "":
+			if map_loader and map_loader.has_method("load_client_map"): map_loader.load_client_map("", Vector3.ZERO)
+		else:
+			if map_loader and map_loader.has_method("load_client_map"): map_loader.load_client_map(map_path, map_pos)
+
+		global_position = map_pos + Vector3(0, 80, 0)
+		velocity = Vector3.ZERO
+		if is_instance_valid(fun_manager) and fun_manager.has_method("grant_fall_safety"):
+			fun_manager.grant_fall_safety(8.0)
+
+		for _f in range(6):
+			await get_tree().physics_frame
+			if not is_inside_tree(): return
+		var dest = _get_dynamic_spawn_point()
+		if is_riding and is_instance_valid(my_beast): my_beast.global_position = dest
+		else: global_position = dest
+
+		velocity = Vector3.ZERO
+		is_dashing = false
+		is_ragdolling = false
+		is_flying = false
+		is_drowning = false
+		is_basic_flying = false
+		last_y_velocity = 0.0
+		is_traveling_map = false
+		if cam and is_multiplayer_authority(): cam.make_current()
+		if push_sound: push_sound.play()
+
+	FlyableAircraft.play_airport_takeoff_cinematic(get_tree().current_scene, global_position, dest_label, finish_travel)
 
 func show_artifact_menu(artifact_text: String, artifact_color: Color):
 	if not travel_menu: return
@@ -2064,20 +2104,31 @@ func _btn_summon():
 @rpc("any_peer", "call_local")
 func rpc_summon(spawn_pos: Vector3, face_dir: Vector3):
 	if is_riding and is_instance_valid(my_beast):
+		_spawn_summon_smoke_burst(my_beast.global_position)
 		is_riding = false
 		my_beast.queue_free()
+		my_beast = null
+		kurama_phase2 = false
+		_hide_kurama_boss_ui()
 		if summon_btn and is_multiplayer_authority(): summon_btn.text = "[5] Summon Nine-Tails"
-		if has_node("CollisionShape3D"): $CollisionShape3D.disabled = false 
+		if has_node("CollisionShape3D"): $CollisionShape3D.disabled = false
 		return
 	if not nine_tails_scene: return
 	if summon_sound: summon_sound.play()
+	_spawn_summon_smoke_burst(spawn_pos)
 	my_beast = nine_tails_scene.instantiate()
 	get_parent().add_child(my_beast)
 	my_beast.global_position = spawn_pos
 	if face_dir.length() > 0.01: my_beast.look_at(spawn_pos - face_dir, Vector3.UP)
 	is_riding = true
+	kurama_max_hp = 2500.0
+	kurama_hp = kurama_max_hp
+	kurama_phase2 = false
+	kurama_susanoo_node = null
+	_attach_kurama_defeatable_hitbox(my_beast)
+	_show_kurama_boss_ui()
 	if summon_btn and is_multiplayer_authority(): summon_btn.text = "[5] Dismiss Summon"
-	if has_node("CollisionShape3D"): $CollisionShape3D.disabled = true 
+	if has_node("CollisionShape3D"): $CollisionShape3D.disabled = true
 
 func _btn_domain(): rpc("rpc_domain")
 
@@ -2654,3 +2705,460 @@ func _build_sanity_ui():
 	
 	sanity_canvas.add_child(sanity_bar)
 	add_child(sanity_canvas)
+
+# ==============================================================================
+# NEW STYLIZED BLOCKY PLAYER MODEL & MULTIPLAYER VISIBILITY FIX
+# ==============================================================================
+func _setup_stylized_player_model(is_local: bool) -> void:
+	if is_instance_valid(stylized_player_rig):
+		return
+	var accent := Color(0.45, 0.22, 0.96) if is_admin else Color(0.14, 0.56, 0.96)
+	stylized_player_rig = StylizedCharacterBuilder.build_player_rig(accent)
+	add_child(stylized_player_rig)
+	stylized_player_rig.position = Vector3.ZERO
+	# Hide legacy gltf mesh so the crisp blocky model takes over
+	if is_instance_valid(player_model) and player_model != stylized_player_rig:
+		player_model.visible = false
+	player_model = stylized_player_rig
+	if not is_local:
+		_force_model_to_layer_one(stylized_player_rig)
+		stylized_player_rig.visible = true
+
+func _force_model_to_layer_one(node: Node) -> void:
+	if node is VisualInstance3D:
+		node.set_layer_mask_value(1, true)
+		node.set_layer_mask_value(2, false)
+	for child in node.get_children():
+		_force_model_to_layer_one(child)
+
+func _animate_remote_player(delta: float) -> void:
+	if not is_instance_valid(stylized_player_rig):
+		return
+	remote_anim_clock += delta
+	var move_dist: float = global_position.distance_to(remote_last_pos) / maxf(delta, 0.001)
+	remote_last_pos = global_position
+	var mode: String = "IDLE"
+	if move_dist > 6.5:
+		mode = "RUN"
+	elif move_dist > 0.6:
+		mode = "WALK"
+	StylizedCharacterBuilder.animate_rig(stylized_player_rig, mode, remote_anim_clock, delta)
+
+# ==============================================================================
+# ADMIN BUTTON INJECTION: RASENSHURIKEN + ALL FICTION
+# ==============================================================================
+func _inject_new_admin_buttons() -> void:
+	if not is_instance_valid(admin_ui):
+		return
+	var host_box: Node = admin_ui.find_child("HBoxContainer", true, false)
+	if not is_instance_valid(host_box):
+		host_box = admin_ui
+	if not is_instance_valid(rasen_btn):
+		rasen_btn = Button.new()
+		rasen_btn.name = "RasenshurikenBtn"
+		rasen_btn.text = "[7] Rasenshuriken"
+		rasen_btn.focus_mode = Control.FOCUS_NONE
+		rasen_btn.pressed.connect(_btn_rasenshuriken)
+		host_box.add_child(rasen_btn)
+	if not is_instance_valid(all_fiction_btn):
+		all_fiction_btn = Button.new()
+		all_fiction_btn.name = "AllFictionBtn"
+		all_fiction_btn.text = "[9] All Fiction"
+		all_fiction_btn.focus_mode = Control.FOCUS_NONE
+		all_fiction_btn.pressed.connect(_btn_all_fiction)
+		host_box.add_child(all_fiction_btn)
+
+# ==============================================================================
+# NINE-TAILS SMOKE VFX, BOSS HP BAR & PHASE 2 RAINBOW SUSANO'O!
+# ==============================================================================
+func _spawn_summon_smoke_burst(pos: Vector3) -> void:
+	var world: Node = get_parent() if get_parent() else get_tree().current_scene
+	if not is_instance_valid(world):
+		return
+	for i in range(10):
+		var puff := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = randf_range(1.4, 2.8)
+		sm.height = sm.radius * 2.0
+		puff.mesh = sm
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.96, 0.96, 0.98, 0.88)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		puff.material_override = mat
+		world.add_child(puff)
+		var ang: float = float(i) * (TAU / 10.0)
+		puff.global_position = pos + Vector3(cos(ang) * 2.2, randf_range(0.5, 3.5), sin(ang) * 2.2)
+		var tw := world.create_tween().set_parallel(true)
+		tw.tween_property(puff, "global_position", puff.global_position + Vector3(cos(ang) * 6.5, randf_range(2.0, 5.5), sin(ang) * 6.5), 0.75)
+		tw.tween_property(puff, "scale", Vector3(2.8, 2.8, 2.8), 0.75)
+		tw.tween_property(mat, "albedo_color:a", 0.0, 0.75)
+		tw.chain().tween_callback(puff.queue_free)
+
+func _attach_kurama_defeatable_hitbox(beast: Node3D) -> void:
+	var hb := StaticBody3D.new()
+	hb.name = "KuramaBossHitbox"
+	var col := CollisionShape3D.new()
+	var sph := SphereShape3D.new()
+	sph.radius = 5.5
+	col.shape = sph
+	col.position = Vector3(0.0, 4.5, 0.0)
+	hb.add_child(col)
+	hb.set_meta("boss_owner", self)
+	beast.add_child(hb)
+
+func damage_kurama_summon(amount: float) -> void:
+	if not is_riding or not is_instance_valid(my_beast):
+		return
+	rpc("rpc_damage_kurama", amount)
+
+@rpc("any_peer", "call_local")
+func rpc_damage_kurama(amount: float) -> void:
+	if not is_riding or not is_instance_valid(my_beast):
+		return
+	var eff: float = amount * (0.65 if kurama_phase2 else 1.0)
+	kurama_hp = maxf(0.0, kurama_hp - eff)
+	if is_instance_valid(kurama_boss_bar):
+		kurama_boss_bar.value = kurama_hp
+	if not kurama_phase2 and kurama_hp <= kurama_max_hp * 0.5 and kurama_hp > 0.0:
+		_trigger_kurama_phase2_rainbow_susanoo()
+	if kurama_hp <= 0.0:
+		_spawn_summon_smoke_burst(my_beast.global_position)
+		is_riding = false
+		my_beast.queue_free()
+		my_beast = null
+		kurama_phase2 = false
+		_hide_kurama_boss_ui()
+		if has_node("CollisionShape3D"): $CollisionShape3D.disabled = false
+		if is_instance_valid(fun_manager) and fun_manager.has_method("show_popup"):
+			fun_manager.show_popup("🦊 NINE-TAILS DEFEATED!", Color(1.0, 0.45, 0.2))
+
+func _trigger_kurama_phase2_rainbow_susanoo() -> void:
+	kurama_phase2 = true
+	if not is_instance_valid(my_beast):
+		return
+	if push_sound: push_sound.play()
+	kurama_susanoo_node = Node3D.new()
+	kurama_susanoo_node.name = "RainbowSusanooArmor"
+	my_beast.add_child(kurama_susanoo_node)
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.25, 1.0, 0.48)
+	mat.emission_enabled = true
+	mat.emission = Color(0.55, 0.25, 1.0)
+	mat.emission_energy_multiplier = 3.2
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	kurama_susanoo_node.set_meta("rainbow_mat", mat)
+
+	# Susano'o armored ribcage, shoulder plates, and horned samurai helm around Kurama!
+	for i in range(4):
+		var rib := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 4.2
+		tm.outer_radius = 5.1
+		rib.mesh = tm
+		rib.material_override = mat
+		rib.position = Vector3(0.0, 2.2 + float(i) * 1.4, 0.0)
+		kurama_susanoo_node.add_child(rib)
+	for sx in [-4.8, 4.8]:
+		var sh := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.8, 3.6, 4.4)
+		sh.mesh = bm
+		sh.material_override = mat
+		sh.position = Vector3(sx, 5.2, 0.0)
+		kurama_susanoo_node.add_child(sh)
+	var helm := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(3.8, 3.2, 4.2)
+	helm.mesh = hm
+	helm.material_override = mat
+	helm.position = Vector3(0.0, 7.8, -1.2)
+	kurama_susanoo_node.add_child(helm)
+
+	if is_instance_valid(kurama_boss_lbl):
+		kurama_boss_lbl.text = "🦊 PHASE 2: RAINBOW SUSANO'O KURAMA"
+	if is_instance_valid(fun_manager) and fun_manager.has_method("show_popup"):
+		fun_manager.show_popup("🌈 PHASE 2! RAINBOW SUSANO'O KURAMA AWAKENED!", Color(0.85, 0.35, 1.0))
+
+func _show_kurama_boss_ui() -> void:
+	_hide_kurama_boss_ui()
+	kurama_boss_ui = CanvasLayer.new()
+	kurama_boss_ui.layer = 65
+	add_child(kurama_boss_ui)
+
+	kurama_boss_lbl = Label.new()
+	kurama_boss_lbl.text = "🦊 NINE-TAILS (KURAMA) — BOSS HP"
+	kurama_boss_lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	kurama_boss_lbl.offset_top = 12.0
+	kurama_boss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kurama_boss_lbl.add_theme_font_size_override("font_size", 18)
+	kurama_boss_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.12))
+	kurama_boss_lbl.add_theme_constant_override("outline_size", 5)
+	kurama_boss_ui.add_child(kurama_boss_lbl)
+
+	kurama_boss_bar = ProgressBar.new()
+	kurama_boss_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	kurama_boss_bar.offset_left = 140.0
+	kurama_boss_bar.offset_right = -140.0
+	kurama_boss_bar.offset_top = 38.0
+	kurama_boss_bar.offset_bottom = 60.0
+	kurama_boss_bar.max_value = kurama_max_hp
+	kurama_boss_bar.value = kurama_hp
+	kurama_boss_bar.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.98, 0.32, 0.08)
+	kurama_boss_bar.add_theme_stylebox_override("fill", fill)
+	kurama_boss_ui.add_child(kurama_boss_bar)
+
+func _hide_kurama_boss_ui() -> void:
+	if is_instance_valid(kurama_boss_ui):
+		kurama_boss_ui.queue_free()
+		kurama_boss_ui = null
+
+# ==============================================================================
+# TRUE SPINNING RASENSHURIKEN (CHARGEABLE + EARLY DETONATION + CITY DESTROYER!)
+# ==============================================================================
+func _btn_rasenshuriken() -> void:
+	if not is_multiplayer_authority():
+		return
+	if rasenshuriken_state == "NONE":
+		rpc("rpc_start_rasenshuriken")
+	elif rasenshuriken_state == "CHARGING":
+		if rasenshuriken_charge >= 0.45:
+			var aim_dir: Vector3 = -cam.global_transform.basis.z.normalized() if cam else -global_transform.basis.z.normalized()
+			rpc("rpc_throw_rasenshuriken", aim_dir)
+		else:
+			rpc("rpc_detonate_rasenshuriken", false)
+	elif rasenshuriken_state == "FLYING":
+		# Mid-air early detonation (smaller radius & less damage!)
+		rpc("rpc_detonate_rasenshuriken", false)
+
+@rpc("any_peer", "call_local")
+func rpc_start_rasenshuriken() -> void:
+	if is_instance_valid(active_rasenshuriken):
+		active_rasenshuriken.queue_free()
+	rasenshuriken_state = "CHARGING"
+	rasenshuriken_charge = 0.0
+	rasenshuriken_hp = 120.0
+
+	var rs := Node3D.new()
+	rs.name = "TrueRasenshuriken"
+	var core := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.52
+	sm.height = 1.04
+	core.mesh = sm
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.55, 0.92, 1.0, 0.95)
+	cmat.emission_enabled = true
+	cmat.emission = Color(0.28, 0.82, 1.0)
+	cmat.emission_energy_multiplier = 4.5
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	core.material_override = cmat
+	rs.add_child(core)
+
+	# 4 Razor-sharp wind shuriken blades!
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.86, 0.97, 1.0, 0.82)
+	bmat.emission_enabled = true
+	bmat.emission = Color(0.55, 0.92, 1.0)
+	bmat.emission_energy_multiplier = 3.2
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for i in range(4):
+		var blade := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.42, 0.08, 2.3)
+		blade.mesh = bm
+		blade.material_override = bmat
+		var ang: float = float(i) * (PI * 0.5)
+		blade.rotation.y = ang
+		blade.position = Vector3(sin(ang) * 1.15, 0.0, cos(ang) * 1.15)
+		rs.add_child(blade)
+
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 1.35
+	tm.outer_radius = 1.55
+	ring.mesh = tm
+	ring.material_override = bmat
+	rs.add_child(ring)
+
+	get_parent().add_child(rs)
+	rs.global_position = global_position + Vector3(0.0, 2.8, 0.0)
+	active_rasenshuriken = rs
+	if is_instance_valid(rasen_btn) and is_multiplayer_authority():
+		rasen_btn.text = "[7] THROW / DETONATE"
+
+@rpc("any_peer", "call_local")
+func rpc_throw_rasenshuriken(dir: Vector3) -> void:
+	if rasenshuriken_state != "CHARGING" or not is_instance_valid(active_rasenshuriken):
+		return
+	rasenshuriken_state = "FLYING"
+	rasenshuriken_vel = dir.normalized() * 52.0
+	if push_sound: push_sound.play()
+	if is_instance_valid(rasen_btn) and is_multiplayer_authority():
+		rasen_btn.text = "[7] DETONATE MID-AIR"
+
+@rpc("any_peer", "call_local")
+func rpc_detonate_rasenshuriken(full_impact: bool) -> void:
+	if not is_instance_valid(active_rasenshuriken):
+		rasenshuriken_state = "NONE"
+		return
+	var center: Vector3 = active_rasenshuriken.global_position
+	active_rasenshuriken.queue_free()
+	active_rasenshuriken = null
+	var was_full: bool = full_impact and rasenshuriken_charge >= 0.75
+	rasenshuriken_state = "NONE"
+	if is_instance_valid(rasen_btn) and is_multiplayer_authority():
+		rasen_btn.text = "[7] Rasenshuriken"
+
+	var blast_radius: float = 36.0 if was_full else 11.0
+	var blast_dmg: float = 550.0 if was_full else 130.0
+	var world: Node = get_parent() if get_parent() else get_tree().current_scene
+	if not is_instance_valid(world):
+		return
+
+	# Expanding translucent Rasenshuriken Wind Dome!
+	var dome := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	dome.mesh = sm
+	var dmat := StandardMaterial3D.new()
+	dmat.albedo_color = Color(0.58, 0.94, 1.0, 0.58)
+	dmat.emission_enabled = true
+	dmat.emission = Color(0.32, 0.88, 1.0)
+	dmat.emission_energy_multiplier = 4.2
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dome.material_override = dmat
+	world.add_child(dome)
+	dome.global_position = center
+	var tw := world.create_tween().set_parallel(true)
+	tw.tween_property(dome, "scale", Vector3(blast_radius, blast_radius, blast_radius), 0.55 if was_full else 0.28).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(dmat, "albedo_color:a", 0.0, 0.75 if was_full else 0.35)
+	tw.chain().tween_callback(dome.queue_free)
+
+	# Massive AoE damage destroying buildings, vehicles, and enemies!
+	var area := Area3D.new()
+	var cs := CollisionShape3D.new()
+	var ss := SphereShape3D.new()
+	ss.radius = blast_radius
+	cs.shape = ss
+	area.add_child(cs)
+	world.add_child(area)
+	area.global_position = center
+	get_tree().create_timer(0.08).timeout.connect(func():
+		if is_instance_valid(area):
+			for b in area.get_overlapping_bodies():
+				if b != self and is_instance_valid(b):
+					if b.has_method("take_damage_at"):
+						b.take_damage_at(blast_dmg, center)
+					elif b.has_method("take_damage"):
+						b.take_damage(blast_dmg)
+					elif b.has_meta("boss_owner"):
+						var bo = b.get_meta("boss_owner")
+						if is_instance_valid(bo) and bo.has_method("damage_kurama_summon"):
+							bo.damage_kurama_summon(blast_dmg)
+			area.queue_free()
+	)
+
+func _tick_kurama_and_rasenshuriken(delta: float) -> void:
+	# Cycle Rainbow Susano'o color in Phase 2!
+	if kurama_phase2 and is_instance_valid(kurama_susanoo_node):
+		var rmat: StandardMaterial3D = kurama_susanoo_node.get_meta("rainbow_mat", null) as StandardMaterial3D
+		if is_instance_valid(rmat):
+			var hue: float = fmod(float(Time.get_ticks_msec()) * 0.00045, 1.0)
+			var c: Color = Color.from_hsv(hue, 0.88, 1.0, 0.48)
+			rmat.albedo_color = c
+			rmat.emission = Color.from_hsv(hue, 0.92, 1.0)
+
+	# Update spinning Rasenshuriken!
+	if is_instance_valid(active_rasenshuriken):
+		active_rasenshuriken.rotation.y += delta * (18.0 + rasenshuriken_charge * 22.0)
+		if rasenshuriken_state == "CHARGING":
+			rasenshuriken_charge = minf(rasenshuriken_charge + delta * 0.55, 1.0)
+			var sc: float = lerpf(0.65, 1.85, rasenshuriken_charge)
+			active_rasenshuriken.scale = Vector3(sc, sc, sc)
+			active_rasenshuriken.global_position = global_position + Vector3(0.0, 2.75, 0.0)
+		elif rasenshuriken_state == "FLYING":
+			var step_pos: Vector3 = active_rasenshuriken.global_position + rasenshuriken_vel * delta
+			var ss := get_world_3d().direct_space_state
+			if ss:
+				var q := PhysicsRayQueryParameters3D.create(active_rasenshuriken.global_position, step_pos)
+				q.exclude = [self.get_rid()]
+				var hit := ss.intersect_ray(q)
+				if hit:
+					active_rasenshuriken.global_position = hit["position"]
+					if is_multiplayer_authority():
+						rpc("rpc_detonate_rasenshuriken", true)
+					return
+			active_rasenshuriken.global_position = step_pos
+			if active_rasenshuriken.global_position.distance_to(global_position) > 150.0 and is_multiplayer_authority():
+				rpc("rpc_detonate_rasenshuriken", false)
+
+# ==============================================================================
+# NEW ADMIN ATTACK: ALL FICTION (BLINK TELEPORT + TOUCH + ERASE FROM REALITY!)
+# ==============================================================================
+func _btn_all_fiction() -> void:
+	if not is_multiplayer_authority() or not is_admin:
+		return
+	var target: Node3D = null
+	var best_d: float = 65.0
+	for grp in ["player", "npcs"]:
+		for n in get_tree().get_nodes_in_group(grp):
+			if n == self or not is_instance_valid(n) or not (n is Node3D) or not n.visible:
+				continue
+			var d: float = global_position.distance_to((n as Node3D).global_position)
+			if d < best_d:
+				best_d = d
+				target = n as Node3D
+	if not is_instance_valid(target):
+		if is_instance_valid(fun_manager) and fun_manager.has_method("show_popup"):
+			fun_manager.show_popup("『ALL FICTION』 — No target within 65m.", Color(0.85, 0.85, 0.92))
+		return
+
+	var target_path: NodePath = target.get_path()
+	rpc("rpc_all_fiction_erase", target_path, target.global_position)
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_all_fiction_erase(target_path: NodePath, fallback_pos: Vector3) -> void:
+	var target: Node = get_node_or_null(target_path)
+	var t_pos: Vector3 = (target as Node3D).global_position if (is_instance_valid(target) and target is Node3D) else fallback_pos
+	# Blink-teleport directly in front of the target & touch them!
+	global_position = t_pos + Vector3(0.0, 0.1, 1.35)
+	look_at(t_pos, Vector3.UP)
+
+	# Reality-snap negative/monochrome flash!
+	if is_multiplayer_authority():
+		var flash_layer := CanvasLayer.new()
+		flash_layer.layer = 130
+		var rect := ColorRect.new()
+		rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		rect.color = Color(0.95, 0.95, 1.0, 0.88)
+		flash_layer.add_child(rect)
+		add_child(flash_layer)
+		var tw := create_tween()
+		tw.tween_property(rect, "color", Color(0.02, 0.02, 0.04, 0.72), 0.14)
+		tw.tween_property(rect, "color:a", 0.0, 0.35)
+		tw.tween_callback(flash_layer.queue_free)
+		if is_instance_valid(fun_manager) and fun_manager.has_method("show_popup"):
+			fun_manager.show_popup("『ALL FICTION』 — TARGET ERASED FROM REALITY.", Color(0.92, 0.92, 1.0))
+
+	if is_instance_valid(target):
+		if target.is_in_group("player") and target != self:
+			if target.has_method("rpc_all_fiction_banished"):
+				target.rpc("rpc_all_fiction_banished")
+		else:
+			target.queue_free()
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_all_fiction_banished() -> void:
+	if is_multiplayer_authority():
+		# Reality banishment: disconnect from server & reload menu
+		if multiplayer.multiplayer_peer != null:
+			multiplayer.multiplayer_peer.close()
+		get_tree().reload_current_scene()

@@ -14,7 +14,9 @@ const TRIMESH_KEYWORDS := ["ground", "floor", "terrain", "road", "street", "pave
 
 const POLE_KEYWORDS := ["tree", "pole", "light", "sign", "billboard", "lamp", "post", "pillar", "trunk", "stand"] 
 
-const GHOST_KEYWORDS := ["leaf", "leaves", "grass", "bush", "flower", "plant", "cloud", "fx", "particle", "water"] 
+const GHOST_KEYWORDS := ["leaf", "leaves", "grass", "bush", "flower", "plant", "cloud", "fx", "particle", "water"]
+const INDESTRUCTIBLE_GROUND_KEYWORDS := ["ground", "floor", "terrain", "road", "street", "pavement", "asphalt", "base", "path", "intersection", "crosswalk", "sidewalk", "curb", "plaza", "lot"]
+const DESTRUCTIBLE_SCRIPT := preload("res://destructible.gd")
 
 func _ready(): 
 	var all_meshes = find_children("*", "MeshInstance3D", true, false) 
@@ -75,7 +77,8 @@ func _build_world_physics() -> void:
 		if _needs_trimesh_collision(mesh, full_name, aabb): 
 			mesh.create_trimesh_collision() 
 		else: 
-			_add_simple_collision(mesh, full_name, aabb) 
+			_add_simple_collision(mesh, full_name, aabb)
+		_make_destructible_if_applicable(mesh, full_name, aabb)
 			
 		processed += 1 
 		
@@ -155,3 +158,25 @@ func _is_pole(full_name: String) -> bool:
 		if keyword in full_name: 
 			return true 
 	return false
+
+func _is_indestructible_ground(mesh: MeshInstance3D, full_name: String, aabb: AABB) -> bool:
+	if ground_mesh != null and (mesh == ground_mesh or ground_mesh.is_ancestor_of(mesh)):
+		return true
+	if aabb.size.y < 1.2 and (aabb.size.x > 6.0 or aabb.size.z > 6.0):
+		return true
+	for kw in INDESTRUCTIBLE_GROUND_KEYWORDS:
+		if kw in full_name:
+			return true
+	return false
+
+func _make_destructible_if_applicable(mesh: MeshInstance3D, full_name: String, aabb: AABB) -> void:
+	if _is_indestructible_ground(mesh, full_name, aabb):
+		return
+	for child in mesh.get_children():
+		if child is StaticBody3D and child.get_script() == null:
+			child.set_script(DESTRUCTIBLE_SCRIPT)
+			var vol: float = aabb.size.x * aabb.size.y * aabb.size.z
+			var scaled_hp: float = clampf(450.0 + vol * 1.4, 450.0, 3200.0)
+			child.set("health", scaled_hp)
+			child.set("max_health", scaled_hp)
+			break

@@ -127,7 +127,7 @@ func _harvest_and_remove_static_cars():
 			var t_node: Node3D = tires[t_idx]
 			if not is_instance_valid(t_node): continue
 			var t_pos: Vector3 = _get_node_world_center(t_node)
-			if body_pos.distance_squared_to(t_pos) <= 22.0: # within ~4.7m of this car body
+			if body_pos.distance_squared_to(t_pos) <= 45.0: # within ~4.7m of this car body
 				parts.append(t_node)
 				used_tires[t_idx] = true
 
@@ -544,7 +544,15 @@ func _manage_traffic():
 		if d >= min_spawn_dist and d <= max_spawn_dist:
 			valid_wps.append(idx)
 
-	if valid_wps.is_empty(): return
+	if valid_wps.is_empty():
+		# Fallback: pick any road waypoint within 160m so streets never stay empty!
+		for idx in range(waypoints.size()):
+			if adjacency[idx].is_empty(): continue
+			var wp2: Vector3 = waypoints[idx]
+			var d2: float = Vector2(wp2.x, wp2.z).distance_to(Vector2(center.x, center.z))
+			if d2 >= 14.0 and d2 <= 165.0:
+				valid_wps.append(idx)
+		if valid_wps.is_empty(): return
 	var spawn_wp: int = valid_wps[randi() % valid_wps.size()]
 	var spawn_pos: Vector3 = waypoints[spawn_wp]
 
@@ -560,6 +568,7 @@ func _manage_traffic():
 	car.cruise_speed = randf_range(10.0, 16.0)
 	var visual_copy: Node3D = tmpl.root_node.duplicate() as Node3D
 	add_child(car)
+	_ensure_attached_wheels(visual_copy, tmpl.bounds)
 	car.setup_vehicle(visual_copy, tmpl.bounds, self, spawn_wp, next_wp, tmpl.faces_backwards)
 	car.global_position = spawn_pos + Vector3(0, 0.35, 0)
 
@@ -586,6 +595,7 @@ func spawn_parked_template_car(template_idx: int, spawn_pos: Vector3, forward_di
 	car.cruise_speed = 14.0
 	var visual_copy: Node3D = tmpl.root_node.duplicate() as Node3D
 	add_child(car)
+	_ensure_attached_wheels(visual_copy, tmpl.bounds)
 	car.setup_vehicle(visual_copy, tmpl.bounds, self, -1, -1, tmpl.faces_backwards)
 	car.set_parked_for_player(player_node)
 	car.global_position = spawn_pos
@@ -669,3 +679,53 @@ func _build_fallback_road_loop():
 			if abs(gx) == 40 or abs(gz) == 40 or gx == 0 or gz == 0:
 				ring_pts.append(Vector3(anchor.x + float(gx), anchor.y + 0.25, anchor.z + float(gz)))
 	_build_graph_from_points(ring_pts, waypoints, adjacency, 12.0, 32.0)
+
+func _ensure_attached_wheels(visual_root: Node3D, bounds: AABB) -> void:
+	if not is_instance_valid(visual_root):
+		return
+	var wheel_count: int = 0
+	for n in visual_root.find_children("*", "MeshInstance3D", true, false):
+		var ln: String = n.name.to_lower()
+		if "wheel" in ln or "tire" in ln or "rim" in ln:
+			wheel_count += 1
+	if wheel_count >= 4:
+		return
+	var sz: Vector3 = bounds.size
+	var wx: float = clampf(sz.x * 0.48, 0.72, 1.15)
+	var wz: float = clampf(sz.z * 0.34, 1.05, 1.85)
+	var w_rad: float = clampf(sz.y * 0.24, 0.30, 0.44)
+	var tire_mat := StandardMaterial3D.new()
+	tire_mat.albedo_color = Color(0.09, 0.09, 0.10)
+	tire_mat.roughness = 0.88
+	var rim_mat := StandardMaterial3D.new()
+	rim_mat.albedo_color = Color(0.78, 0.80, 0.84)
+	rim_mat.metallic = 0.7
+	rim_mat.roughness = 0.35
+	var offsets := [
+		["Wheel_FL", Vector3(-wx, w_rad, -wz)],
+		["Wheel_FR", Vector3(wx, w_rad, -wz)],
+		["Wheel_RL", Vector3(-wx, w_rad, wz)],
+		["Wheel_RR", Vector3(wx, w_rad, wz)]
+	]
+	for entry in offsets:
+		var w_node := MeshInstance3D.new()
+		w_node.name = str(entry[0])
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = w_rad
+		cyl.bottom_radius = w_rad
+		cyl.height = 0.28
+		cyl.radial_segments = 12
+		w_node.mesh = cyl
+		w_node.material_override = tire_mat
+		w_node.rotation_degrees.z = 90.0
+		w_node.position = entry[1] as Vector3
+		var hub := MeshInstance3D.new()
+		var hcyl := CylinderMesh.new()
+		hcyl.top_radius = w_rad * 0.56
+		hcyl.bottom_radius = w_rad * 0.56
+		hcyl.height = 0.30
+		hcyl.radial_segments = 10
+		hub.mesh = hcyl
+		hub.material_override = rim_mat
+		w_node.add_child(hub)
+		visual_root.add_child(w_node)

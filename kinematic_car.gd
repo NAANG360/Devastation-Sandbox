@@ -1,10 +1,10 @@
 extends CharacterBody3D
 
-@export var top_speed: float = 50.0
-@export var acceleration: float = 20.0
-@export var braking: float = 28.0
+@export var top_speed: float = 33.0
+@export var acceleration: float = 13.0
+@export var braking: float = 22.0
 @export var steering_speed: float = 1.65
-@export var drift_grip: float = 3.2 
+@export var drift_grip: float = 4.6 
 @export var model_faces_backwards: bool = false
 
 @onready var car_cam = get_node_or_null("Camera3D")
@@ -30,7 +30,8 @@ var gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
 var current_forward_speed: float = 0.0 
 var current_steering: float = 0.0
 
-var health: float = 150.0
+var health: float = 300.0
+var dmg_sys: VehicleDamageSystem = null
 var is_destroyed: bool = false
 var ram_cooldown: float = 0.0
 var airtime_accum: float = 0.0
@@ -55,6 +56,10 @@ func _ready():
 		wr.model_faces_backwards = model_faces_backwards
 		add_child(wr)
 	_setup_drift_smoke()
+	dmg_sys = VehicleDamageSystem.new()
+	dmg_sys.name = "VehicleDamageSystem"
+	add_child(dmg_sys)
+	dmg_sys.setup(self, 300.0)
 
 func _physics_process(delta):
 	if not is_inside_tree(): return
@@ -220,7 +225,21 @@ func _physics_process(delta):
 # ==========================================
 # DAMAGE LOGIC
 # ==========================================
+func take_damage_at(amount: float, hit_pos: Vector3):
+	if is_instance_valid(dmg_sys):
+		dmg_sys.apply_damage(amount, hit_pos)
+		health = dmg_sys.hp
+		if dmg_sys.is_exploded and not is_destroyed:
+			is_destroyed = true
+			if in_car: _exit_car()
+			get_tree().create_timer(7.0).timeout.connect(func(): if is_instance_valid(self): queue_free())
+	else:
+		rpc("rpc_take_car_damage", amount)
+
 func take_damage(amount):
+	take_damage_at(amount, global_position + Vector3(0.0, 0.8, 0.0))
+
+func _legacy_take_damage_unused(amount):
 	rpc("rpc_take_car_damage", amount)
 
 @rpc("any_peer", "call_local")

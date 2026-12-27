@@ -2,11 +2,11 @@ class_name TrafficCar
 extends CharacterBody3D
 
 @export var cruise_speed: float = 13.5
-@export var top_speed: float = 48.0
+@export var top_speed: float = 31.0
 @export var acceleration: float = 20.0
 @export var braking: float = 26.0
 @export var steering_speed: float = 1.8
-@export var drift_grip: float = 3.2
+@export var drift_grip: float = 4.6
 @export var model_faces_backwards: bool = false
 
 var traffic_manager: Node = null
@@ -54,6 +54,7 @@ func setup_vehicle(visual_root: Node3D, bounds: AABB, manager: Node, start_wp: i
 	car_bounds = bounds
 	model_faces_backwards = faces_backwards
 
+	car_visual_root = visual_root
 	add_child(visual_root)
 
 	# Build solid collision box matching the car's exact bounds
@@ -94,6 +95,11 @@ func setup_vehicle(visual_root: Node3D, bounds: AABB, manager: Node, start_wp: i
 	rotator.model_faces_backwards = model_faces_backwards
 	add_child(rotator)
 
+	if not is_instance_valid(dmg_sys):
+		dmg_sys = VehicleDamageSystem.new()
+		dmg_sys.name = "VehicleDamageSystem"
+		add_child(dmg_sys)
+		dmg_sys.setup(self, 280.0)
 	last_pos_check = global_position
 
 func set_parked_for_player(owner_player: Node3D = null):
@@ -408,10 +414,19 @@ func _process_player_driving(delta: float):
 		var target_fov := clampf(72.0 + (visual_speed * 0.65), 72.0, 94.0)
 		car_cam.fov = lerpf(car_cam.fov, target_fov, 5.0 * delta)
 
-	current_steering = lerpf(current_steering, steer * steering_speed, 5.0 * delta)
-	if visual_speed > 0.8:
+	var dmg_pull: float = dmg_sys.steering_pull if is_instance_valid(dmg_sys) else 0.0
+	var dmg_spd_mult: float = dmg_sys.speed_penalty if is_instance_valid(dmg_sys) else 1.0
+	current_forward_speed = clampf(current_forward_speed, -top_speed * 0.45 * dmg_spd_mult, eff_top * dmg_spd_mult)
+	var spd_steer_curve: float = clampf(1.0 - (visual_speed / maxf(top_speed * 1.4, 1.0)) * 0.42, 0.52, 1.0)
+	current_steering = lerpf(current_steering, (steer + dmg_pull * 0.45) * steering_speed * spd_steer_curve, 6.0 * delta)
+	if visual_speed > 0.6:
 		var dir_flip := 1.0 if current_forward_speed > 0.0 else -1.0
 		rotation.y += current_steering * delta * dir_flip
+	if is_instance_valid(car_visual_root):
+		var target_roll: float = -steer * clampf(visual_speed / 24.0, 0.0, 1.0) * 0.095
+		var target_pitch: float = (-0.045 if is_braking else (0.032 if gas > 0.1 else 0.0))
+		car_visual_root.rotation.z = lerpf(car_visual_root.rotation.z, target_roll, 7.0 * delta)
+		car_visual_root.rotation.x = lerpf(car_visual_root.rotation.x, target_pitch, 7.0 * delta)
 
 	var forward_dir := global_transform.basis.z.normalized()
 	if not model_faces_backwards:
@@ -536,29 +551,24 @@ func _set_brakelights(bright: bool):
 		brakelight_mat.emission_energy_multiplier = 4.5 if bright else 0.8
 
 func take_damage(amount: float):
+	take_damage_at(amount, global_position + Vector3(0.0, 0.8, 0.0))
+
+func take_damage_at(amount: float, hit_pos: Vector3):
 	if is_destroyed: return
-	health -= amount
-	if health <= 0.0:
-		is_destroyed = true
-		has_npc_driver = false
-		if is_player_driven:
-			_exit_car()
-		if get_tree() and get_tree().current_scene:
-			var fun_w: Node = get_tree().current_scene.find_child("SandboxFunManager", true, false)
-			if is_instance_valid(fun_w) and fun_w.has_method("register_event"):
-				fun_w.register_event("wreck", 250, "🔥 CAR WRECK!")
-				fun_w.trigger_shake(0.3, 0.22)
-		var pop := create_tween().set_parallel(true)
-		pop.tween_property(self, "global_position:y", global_position.y + 4.5, 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		pop.tween_property(self, "rotation_degrees:x", rotation_degrees.x + randf_range(60, 140), 0.5)
-		var burnt := StandardMaterial3D.new()
-		burnt.albedo_color = Color(0.12, 0.12, 0.12)
-		burnt.roughness = 1.0
-		for m in find_children("*", "MeshInstance3D", true, false):
-			m.material_override = burnt
-		if is_inside_tree():
-			await get_tree().create_timer(8.0).timeout
-		queue_free()
+	if is_instance_valid(dmg_sys):
+		dmg_sys.apply_damage(amount, hit_pos)
+		health = dmg_sys.hp
+		if dmg_sys.is_exploded:
+			is_destroyed = true
+			if is_player_driven:
+				_exit_car()
+			get_tree().create_timer(7.0).timeout.connect(func(): if is_instance_valid(self): queue_free())
+	else:
+		health -= amount
+		if health <= 0.0:
+			is_destroyed = true
+			if is_player_driven: _exit_car()
+			queue_free()
 
 func set_car_color(new_color: Color):
 	for m in find_children("*", "MeshInstance3D", true, false):

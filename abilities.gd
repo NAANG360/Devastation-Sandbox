@@ -332,7 +332,9 @@ func _process_beelzebuth(delta):
 					if victim is CharacterBody3D: victim.global_position += pull_dir * 40.0 * delta
 					elif victim is RigidBody3D or victim is VehicleBody3D: victim.apply_central_impulse(pull_dir * 250.0 * victim.mass * delta)
 					if dist < 3.0:
-						if victim.has_method("take_damage"): 
+						if victim.has_method("take_damage_at"):
+					victim.take_damage_at(damage, pos)
+				elif victim.has_method("take_damage"): 
 							victim.take_damage(9999.0)
 							if p.has_method("rpc_add_crime_points"): p.rpc("rpc_add_crime_points", 1.0)
 						p.current_health = min(p.current_health + 25.0, p.max_health)
