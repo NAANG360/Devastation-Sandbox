@@ -10,6 +10,10 @@ extends CanvasLayer
 var number_display: Label = null
 var phone_frame: PanelContainer = null
 var garage_screen: Control = null
+var garage_vbox: VBoxContainer = null
+var mods_screen: Control = null
+var mods_list_vbox: VBoxContainer = null
+var mods_status_label: Label = null
 var on_screen_y: float = 0.0
 var off_screen_y: float = 900.0
 var is_open: bool = false
@@ -131,6 +135,7 @@ func _build_uniform_phone() -> void:
 	_add_app_tile(app_grid, "Garage", Color(0.18, 0.42, 0.92), _open_garage)
 	_add_app_tile(app_grid, "Paint", Color(0.74, 0.22, 0.86), _open_color_app)
 	_add_app_tile(app_grid, "Missions", Color(0.92, 0.68, 0.08), _start_phone_mission)
+	_add_app_tile(app_grid, "Mods", Color(0.92, 0.36, 0.14), _open_mods_app)
 
 	# --- 2. DIALER SCREEN ---
 	dialer_screen = VBoxContainer.new()
@@ -175,7 +180,7 @@ func _build_uniform_phone() -> void:
 		keypad_grid.add_child(btn)
 
 	var hint := Label.new()
-	hint.text = "7771-7774 Cars | 9999 Random Car | 8080 Plane\n1111 Ramp | 2222 Barrels | 3333 MoonG | 4444 Clear★"
+	hint.text = "7771-7776 Cars | 9999 Random | 8080 Plane | Mod 4-Digit #\n1111 Ramp | 2222 Barrels | 3333 MoonG | 4444 Clear★"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 10)
@@ -188,22 +193,11 @@ func _build_uniform_phone() -> void:
 	garage_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	screen_stack.add_child(garage_screen)
 
-	var g_vbox := VBoxContainer.new()
-	g_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	g_vbox.add_theme_constant_override("separation", 6)
-	garage_screen.add_child(g_vbox)
-
-	for item in GARAGE_VEHICLES:
-		var vb := Button.new()
-		vb.text = str(item["label"])
-		vb.custom_minimum_size = Vector2(228, 36)
-		vb.focus_mode = Control.FOCUS_NONE
-		var is_plane: bool = str(item["type"]) == "plane"
-		var bcol := Color(0.16, 0.34, 0.72) if is_plane else Color(0.24, 0.18, 0.56)
-		vb.add_theme_stylebox_override("normal", _make_style(bcol, 10))
-		vb.add_theme_stylebox_override("hover", _make_style(bcol.lightened(0.16), 10))
-		vb.pressed.connect(_spawn_garage_item.bind(item))
-		g_vbox.add_child(vb)
+	garage_vbox = VBoxContainer.new()
+	garage_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	garage_vbox.add_theme_constant_override("separation", 6)
+	garage_screen.add_child(garage_vbox)
+	_rebuild_garage_list()
 
 	# --- 4. PAINT SHOP SCREEN ---
 	color_screen = VBoxContainer.new()
@@ -232,6 +226,46 @@ func _build_uniform_phone() -> void:
 		cb.add_theme_stylebox_override("normal", _make_style(paint_col, 29, Color.WHITE, 2))
 		cb.pressed.connect(_paint_car.bind(paint_col))
 		color_grid.add_child(cb)
+
+	# --- 5. MODS MANAGER SCREEN (IN-APP .bussidmod / .dmod / .glb) ---
+	mods_screen = VBoxContainer.new()
+	mods_screen.name = "UniformMods"
+	mods_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mods_screen.add_theme_constant_override("separation", 6)
+	screen_stack.add_child(mods_screen)
+
+	var import_btn := Button.new()
+	import_btn.text = "+ Import Mod (.bussidmod / .glb)"
+	import_btn.custom_minimum_size = Vector2(0, 38)
+	import_btn.focus_mode = Control.FOCUS_NONE
+	import_btn.add_theme_font_size_override("font_size", 12)
+	import_btn.add_theme_stylebox_override("normal", _make_style(Color(0.14, 0.62, 0.32), 10))
+	import_btn.add_theme_stylebox_override("hover", _make_style(Color(0.20, 0.74, 0.40), 10))
+	import_btn.pressed.connect(_on_import_mod_pressed)
+	mods_screen.add_child(import_btn)
+
+	mods_status_label = Label.new()
+	mods_status_label.text = "Each mod gets a unique 4-digit dial code"
+	mods_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mods_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mods_status_label.add_theme_font_size_override("font_size", 10)
+	mods_status_label.add_theme_color_override("font_color", Color(0.80, 0.86, 0.96))
+	mods_screen.add_child(mods_status_label)
+
+	var mods_scroll := ScrollContainer.new()
+	mods_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mods_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mods_screen.add_child(mods_scroll)
+
+	mods_list_vbox = VBoxContainer.new()
+	mods_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mods_list_vbox.add_theme_constant_override("separation", 6)
+	mods_scroll.add_child(mods_list_vbox)
+
+	var mm_node: Node = get_node_or_null("/root/ModManager")
+	if is_instance_valid(mm_node) and mm_node.has_signal("mods_changed"):
+		mm_node.connect("mods_changed", _on_mods_registry_changed)
+	_rebuild_mods_list()
 
 	# Bottom Home Navigation Bar (identical on every screen!)
 	var home_btn := Button.new()
@@ -374,7 +408,16 @@ func _on_call_pressed() -> void:
 		number_display.text = "Sky Switched!"
 		toggle_phone()
 	else:
-		number_display.text = "Invalid Code!"
+		var mm: Node = get_node_or_null("/root/ModManager")
+		if is_instance_valid(mm) and mm.has_method("has_mod_code") and bool(mm.call("has_mod_code", code)):
+			var spawned: Variant = mm.call("spawn_mod_vehicle_by_code", code, local_player)
+			if spawned != null:
+				number_display.text = "Mod Delivered!"
+				toggle_phone()
+			else:
+				number_display.text = "Mod Load Err!"
+		else:
+			number_display.text = "Invalid Code!"
 
 func _get_local_player() -> Node:
 	var uid := str(multiplayer.get_unique_id())
@@ -414,6 +457,7 @@ func _go_to_home() -> void:
 	if is_instance_valid(dialer_screen): dialer_screen.hide()
 	if is_instance_valid(color_screen): color_screen.hide()
 	if is_instance_valid(garage_screen): garage_screen.hide()
+	if is_instance_valid(mods_screen): mods_screen.hide()
 	if is_instance_valid(number_display): number_display.text = ""
 
 func _open_dialer() -> void:
@@ -421,9 +465,142 @@ func _open_dialer() -> void:
 	if is_instance_valid(dialer_screen): dialer_screen.show()
 
 func _open_garage() -> void:
+	_rebuild_garage_list()
 	if is_instance_valid(home_screen): home_screen.hide()
 	if is_instance_valid(garage_screen): garage_screen.show()
 
 func _open_color_app() -> void:
 	if is_instance_valid(home_screen): home_screen.hide()
 	if is_instance_valid(color_screen): color_screen.show()
+
+func _open_mods_app() -> void:
+	_rebuild_mods_list()
+	if is_instance_valid(home_screen): home_screen.hide()
+	if is_instance_valid(mods_screen): mods_screen.show()
+
+func _on_mods_registry_changed() -> void:
+	_rebuild_garage_list()
+	_rebuild_mods_list()
+
+func _rebuild_garage_list() -> void:
+	if not is_instance_valid(garage_vbox):
+		return
+	for c in garage_vbox.get_children():
+		c.queue_free()
+	for item in GARAGE_VEHICLES:
+		var vb := Button.new()
+		vb.text = str(item["label"])
+		vb.custom_minimum_size = Vector2(228, 36)
+		vb.focus_mode = Control.FOCUS_NONE
+		var is_plane: bool = str(item["type"]) == "plane"
+		var bcol := Color(0.16, 0.34, 0.72) if is_plane else Color(0.24, 0.18, 0.56)
+		vb.add_theme_stylebox_override("normal", _make_style(bcol, 10))
+		vb.add_theme_stylebox_override("hover", _make_style(bcol.lightened(0.16), 10))
+		vb.pressed.connect(_spawn_garage_item.bind(item))
+		garage_vbox.add_child(vb)
+
+	var mm: Node = get_node_or_null("/root/ModManager")
+	if is_instance_valid(mm) and mm.has_method("list_vehicle_mods"):
+		var mod_list: Array = mm.call("list_vehicle_mods")
+		for m in mod_list:
+			var md: Dictionary = m as Dictionary
+			var mcode: String = str(md.get("code", ""))
+			var mname: String = str(md.get("name", "Mod"))
+			var mb := Button.new()
+			mb.text = mname.substr(0, 16) + " [#" + mcode + "]"
+			mb.custom_minimum_size = Vector2(228, 36)
+			mb.focus_mode = Control.FOCUS_NONE
+			var mcol := Color(0.84, 0.32, 0.12)
+			mb.add_theme_stylebox_override("normal", _make_style(mcol, 10))
+			mb.add_theme_stylebox_override("hover", _make_style(mcol.lightened(0.16), 10))
+			mb.pressed.connect(_spawn_mod_by_code.bind(mcode))
+			garage_vbox.add_child(mb)
+
+func _rebuild_mods_list() -> void:
+	if not is_instance_valid(mods_list_vbox):
+		return
+	for c in mods_list_vbox.get_children():
+		c.queue_free()
+	var mm: Node = get_node_or_null("/root/ModManager")
+	if not is_instance_valid(mm) or not mm.has_method("list_vehicle_mods"):
+		return
+	var mod_list: Array = mm.call("list_vehicle_mods")
+	if mod_list.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "No mods yet.\nTap + Import Mod to load:\n.bussidmod, .bussidvehicle, .dmod, .glb"
+		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_lbl.add_theme_font_size_override("font_size", 11)
+		empty_lbl.add_theme_color_override("font_color", Color(0.72, 0.76, 0.86))
+		mods_list_vbox.add_child(empty_lbl)
+		return
+
+	for m in mod_list:
+		var md: Dictionary = m as Dictionary
+		var mcode: String = str(md.get("code", ""))
+		var mname: String = str(md.get("name", "Mod"))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		mods_list_vbox.add_child(row)
+
+		var spawn_btn := Button.new()
+		spawn_btn.text = "#" + mcode + " " + mname.substr(0, 14)
+		spawn_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spawn_btn.custom_minimum_size = Vector2(0, 34)
+		spawn_btn.focus_mode = Control.FOCUS_NONE
+		spawn_btn.add_theme_font_size_override("font_size", 11)
+		spawn_btn.add_theme_stylebox_override("normal", _make_style(Color(0.20, 0.28, 0.56), 8))
+		spawn_btn.pressed.connect(_spawn_mod_by_code.bind(mcode))
+		row.add_child(spawn_btn)
+
+		var del_btn := Button.new()
+		del_btn.text = "X"
+		del_btn.custom_minimum_size = Vector2(32, 34)
+		del_btn.focus_mode = Control.FOCUS_NONE
+		del_btn.add_theme_stylebox_override("normal", _make_style(Color(0.76, 0.16, 0.16), 8))
+		del_btn.pressed.connect(_delete_mod_by_code.bind(mcode))
+		row.add_child(del_btn)
+
+func _on_import_mod_pressed() -> void:
+	var filters := PackedStringArray([
+		"*.bussidmod,*.bussidvehicle,*.dmod,*.glb,*.gltf,*.zip ; Vehicle Mods"
+	])
+	var err: int = DisplayServer.file_dialog_show(
+		"Select Vehicle Mod (.bussidmod / .dmod / .glb)",
+		"",
+		"",
+		false,
+		DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+		filters,
+		_on_mod_file_selected
+	)
+	if err != OK and is_instance_valid(mods_status_label):
+		mods_status_label.text = "File picker unavailable on this platform"
+
+func _on_mod_file_selected(status: bool, selected_paths: PackedStringArray, _filter_idx: int) -> void:
+	if not status or selected_paths.is_empty():
+		return
+	var mm: Node = get_node_or_null("/root/ModManager")
+	if not is_instance_valid(mm) or not mm.has_method("import_mod_file"):
+		return
+	var res: Dictionary = mm.call("import_mod_file", selected_paths[0]) as Dictionary
+	if is_instance_valid(mods_status_label):
+		if bool(res.get("ok", false)):
+			var mod_dict: Dictionary = res.get("mod", {}) as Dictionary
+			mods_status_label.text = "Imported " + str(mod_dict.get("name", "Mod")) + "! Dial #" + str(res.get("code", ""))
+		else:
+			mods_status_label.text = "Import failed: " + str(res.get("error", "Unknown"))
+
+func _spawn_mod_by_code(code: String) -> void:
+	var p := _get_local_player()
+	if not is_instance_valid(p):
+		return
+	var mm: Node = get_node_or_null("/root/ModManager")
+	if is_instance_valid(mm) and mm.has_method("spawn_mod_vehicle_by_code"):
+		mm.call("spawn_mod_vehicle_by_code", code, p)
+		toggle_phone()
+
+func _delete_mod_by_code(code: String) -> void:
+	var mm: Node = get_node_or_null("/root/ModManager")
+	if is_instance_valid(mm) and mm.has_method("remove_mod_by_code"):
+		mm.call("remove_mod_by_code", code)
