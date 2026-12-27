@@ -112,9 +112,9 @@ func _init_admob():
 			is_admob_initializing = false
 			is_admob_ready = true
 			_load_ad()
-	_load_interstitial()
-	_load_rewarded_interstitial()
-	refresh_banner_visibility()
+			_load_interstitial()
+			_load_rewarded_interstitial()
+			refresh_banner_visibility()
 	)
 
 func _on_admob_initialized(_status: InitializationStatus):

@@ -743,20 +743,19 @@ func _physics_process(delta):
 		move_and_slide()
 		return
 
+	if is_admin_frozen:
+		velocity = Vector3.ZERO
+		return
+	if climb_cooldown > 0.0:
+		climb_cooldown -= delta
+
 	# HANDLE BASIC CHAKRA FLIGHT
 	if is_basic_flying:
 		basic_flight_timer -= delta
 		velocity.y = 3.0 # Float upwards slowly
 		
 		# Allow them to steer slowly while flying
-		if is_admin_frozen:
-		velocity = Vector3.ZERO
-		return
-	if climb_cooldown > 0.0:
-		climb_cooldown -= delta
-	var input_dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-	if _process_wall_climbing(delta, input_dir):
-		return
+		var input_dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 		var cam_basis = cam.global_transform.basis if cam else Basis()
 		var flight_dir = (cam_basis.x * input_dir.x + cam_basis.z * input_dir.y).normalized()
 		

@@ -264,10 +264,10 @@ func launch_ragdoll(impulse: Vector3) -> void:
 			if not is_instance_valid(self): return
 			if is_lethal or health <= 0.0:
 				var launch := Vector3(randf_range(-8.0, 8.0), 9.5, randf_range(-8.0, 8.0))
-	if not is_ragdolled:
-		launch_ragdoll(launch)
-	else:
-		queue_free()
+				if not is_ragdolled:
+					launch_ragdoll(launch)
+				else:
+					queue_free()
 			else:
 				is_ragdolled = false
 				global_position = final_pos + Vector3(0.0, 0.55, 0.0)

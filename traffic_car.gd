@@ -46,6 +46,8 @@ var brakelights: Array[MeshInstance3D] = []
 var brakelight_mat: StandardMaterial3D = null
 var drift_particles: CPUParticles3D = null
 var car_bounds: AABB = AABB(Vector3(-1, 0, -2), Vector3(2, 1.5, 4))
+var car_visual_root: Node3D = null
+var dmg_sys: VehicleDamageSystem = null
 
 func setup_vehicle(visual_root: Node3D, bounds: AABB, manager: Node, start_wp: int, next_wp: int, faces_backwards: bool):
 	traffic_manager = manager

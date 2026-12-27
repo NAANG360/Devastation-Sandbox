@@ -131,11 +131,10 @@ jobs:
           p = "android/build/build.gradle"
           s = open(p).read()
           if "proguard-rules-hardened.pro" not in s and "buildTypes {" in s:
-              s = s.replace(
-                  "release {",
-                  "release {\n            minifyEnabled true\n            shrinkResources true\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules-hardened.pro'",
-                  1
-              )
+              bt_idx = s.index("buildTypes {")
+              rel_idx = s.index("release {", bt_idx)
+              inject = "release {\n            minifyEnabled true\n            shrinkResources true\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules-hardened.pro'"
+              s = s[:rel_idx] + inject + s[rel_idx + len("release {"):]
               open(p, "w").write(s)
           PY
 
@@ -244,7 +243,7 @@ jobs:
           cd "$RUNNER_TEMP/godot-src"
           scons platform=windows arch=x86_64 target=template_release \
             optimize=size lto=full debug_symbols=no deprecated=no \
-            use_mingw=yes -j"$(nproc)"
+            use_mingw=yes d3d12=no -j"$(nproc)"
           EXE="$(find bin -maxdepth 1 -type f -name 'godot.windows.template_release.x86_64*.exe' | head -n 1)"
           x86_64-w64-mingw32-strip --strip-all "$EXE"
           cp -f "$EXE" /home/runner/.cache/godot-enc-windows/windows_release_x86_64.exe
