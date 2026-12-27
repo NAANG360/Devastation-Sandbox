@@ -189,6 +189,7 @@ func _process(delta: float) -> void:
 		_update_active_mission(p, delta)
 
 func start_next_mission() -> void:
+	GlobalData.trigger_action_ad("mission_start")
 	var p := _find_local_player()
 	if not is_instance_valid(p):
 		return

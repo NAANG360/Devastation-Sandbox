@@ -278,6 +278,7 @@ func _on_clear_pressed() -> void:
 		number_display.text = ""
 
 func _spawn_garage_item(item: Dictionary) -> void:
+	GlobalData.trigger_action_ad("garage_spawn")
 	var p := _get_local_player()
 	if not is_instance_valid(p):
 		return
@@ -304,6 +305,7 @@ func _start_phone_mission() -> void:
 	toggle_phone()
 
 func _on_call_pressed() -> void:
+	GlobalData.trigger_action_ad("phone_call")
 	if not is_instance_valid(number_display):
 		return
 	var code: String = number_display.text.strip_edges()
@@ -384,6 +386,7 @@ func _get_local_player() -> Node:
 	return players[0] if not players.is_empty() else get_tree().root.find_child("Player", true, false)
 
 func _paint_car(new_color: Color) -> void:
+	GlobalData.trigger_action_ad("paint_car")
 	var local_player := _get_local_player()
 	if not is_instance_valid(local_player): return
 	var car = local_player.get("current_car")

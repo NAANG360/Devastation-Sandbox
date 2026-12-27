@@ -91,6 +91,7 @@ var climb_cooldown: float = 0.0
 var local_anim_clock: float = 0.0
 var admin_panel: AdminModPanel = null
 var boss_ctrl: BossModeController = null
+var desktop_ctrl: DesktopModeController = null
 var no_effect_enabled: bool = true
 var tk_btn: Button = null
 var orb_btn: Button = null
@@ -410,6 +411,11 @@ func _ready():
 		var perf := MobilePerfManager.new()
 		perf.name = "MobilePerfManager"
 		get_tree().current_scene.add_child(perf)
+	if not is_instance_valid(desktop_ctrl):
+		desktop_ctrl = DesktopModeController.new()
+		desktop_ctrl.name = "DesktopModeController"
+		add_child(desktop_ctrl)
+		desktop_ctrl.setup(self)
 	if is_admin:
 		_inject_new_admin_buttons()
 		if not is_instance_valid(boss_ctrl):
@@ -1225,6 +1231,8 @@ func _build_custom_weapon_models():
 
 @rpc("any_peer", "call_local")
 func rpc_equip_weapon(weapon_name: String):
+	if is_instance_valid(desktop_ctrl) and is_multiplayer_authority():
+		desktop_ctrl.set_weapon_display(weapon_name)
 	current_weapon = weapon_name
 	if attack_btn and is_multiplayer_authority(): attack_btn.text = "Attack: " + weapon_name
 	if is_instance_valid(pistol_model): pistol_model.visible = (weapon_name == "Pistol")
@@ -1748,6 +1756,7 @@ func show_travel_menu():
 	_play_menu_animation()
 
 func _teleport_travel(dim_x: float, map_path: String):
+	GlobalData.trigger_action_ad("map_travel")
 	hide_travel_menu()
 	if not get_tree().current_scene or is_traveling_map: return
 	is_traveling_map = true

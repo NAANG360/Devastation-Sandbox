@@ -25,6 +25,7 @@ var race_hud_label: Label = null
 var map_markers: Array[Dictionary] = []
 var ferris_wheel_hub: Node3D = null
 var payphone_mgr: PayphoneMissionManager = null
+var world_boss_mgr: WorldBossManager = null
 
 func _ready():
 	_build_race_hud()
@@ -579,6 +580,11 @@ func _populate_desi_landmarks_and_planes(anchor: Vector3) -> void:
 		payphone_mgr.name = "PayphoneMissionManager"
 		add_child(payphone_mgr)
 		payphone_mgr.populate_booths(anchor, Callable(self, "_ground_y"))
+	if not is_instance_valid(world_boss_mgr):
+		world_boss_mgr = WorldBossManager.new()
+		world_boss_mgr.name = "WorldBossManager"
+		add_child(world_boss_mgr)
+		world_boss_mgr.populate_boss_altars(anchor, Callable(self, "_ground_y"))
 
 	# 2. Street Cricket Pitch with Wickets & Playable Bouncy Cricket Ball!
 	var pitch_pos := anchor + Vector3(26.0, 0.0, 18.0)

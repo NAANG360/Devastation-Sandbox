@@ -143,6 +143,8 @@ func _build_ui() -> void:
 	_add_grid_action(act_grid, "Freeze / Unfreeze", Color(0.24, 0.36, 0.56), func(): _act_on_selected("freeze"))
 	_add_grid_action(act_grid, "Launch Ragdoll", Color(0.52, 0.24, 0.74), func(): _act_on_selected("ragdoll"))
 	_add_grid_action(act_grid, "Kill Player", Color(0.62, 0.16, 0.24), func(): _act_on_selected("kill"))
+	_add_grid_action(act_grid, "Bestow Power", Color(0.56, 0.38, 0.10), func(): _act_on_selected("bestow_power"))
+	_add_grid_action(act_grid, "Revoke Power", Color(0.36, 0.20, 0.24), func(): _act_on_selected("revoke_power"))
 	_add_grid_action(act_grid, "Clear Ban List", Color(0.22, 0.24, 0.30), func():
 		banned_peer_ids.clear()
 		banned_usernames.clear()
@@ -192,6 +194,15 @@ func _build_ui() -> void:
 				fm.add_cash(50000)
 			_set_status("Added $50,000.")
 	)
+	var ad_test_btn := _make_btn("Test Ads (Owner): OFF", Color(0.28, 0.24, 0.38))
+	ad_test_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ad_test_btn.pressed.connect(func():
+		GlobalData.owner_test_ads_enabled = not GlobalData.owner_test_ads_enabled
+		ad_test_btn.text = "Test Ads (Owner): ON" if GlobalData.owner_test_ads_enabled else "Test Ads (Owner): OFF"
+		_set_status("Owner test ads: " + ("ENABLED" if GlobalData.owner_test_ads_enabled else "DISABLED (Never shown)"))
+	)
+	self_grid.add_child(ad_test_btn)
+
 	_add_grid_action(self_grid, "Clear Wanted Stars", Color(0.22, 0.38, 0.58), func():
 		if is_instance_valid(owner_player) and owner_player.has_method("rpc_clear_stars"):
 			owner_player.rpc("rpc_clear_stars")
@@ -240,6 +251,10 @@ func _build_ui() -> void:
 			owner_player.spawn_specific_car("res://Rangerover.tscn")
 			_set_status("Spawned Range Rover.")
 	)
+	_add_grid_action(world_grid, "Boss: Hollow Sovereign", Color(0.56, 0.10, 0.14), func(): _spawn_world_boss("hollow_sovereign"))
+	_add_grid_action(world_grid, "Boss: Crimson Butcher", Color(0.62, 0.14, 0.10), func(): _spawn_world_boss("crimson_butcher"))
+	_add_grid_action(world_grid, "Boss: Abyssal Seraph", Color(0.38, 0.14, 0.66), func(): _spawn_world_boss("abyssal_seraph"))
+	_add_grid_action(world_grid, "Boss: Ashen Juggernaut", Color(0.64, 0.28, 0.08), func(): _spawn_world_boss("ashen_juggernaut"))
 	_add_grid_action(world_grid, "Spawn Police Car", Color(0.26, 0.26, 0.38), func():
 		if is_instance_valid(owner_player) and owner_player.has_method("spawn_specific_car"):
 			owner_player.spawn_specific_car("res://police_car.tscn")
@@ -344,6 +359,22 @@ func _act_on_selected(action: String) -> void:
 		if target.has_method("rpc_trigger_ragdoll"):
 			target.rpc("rpc_trigger_ragdoll", Vector3(randf_range(-12.0, 12.0), 18.0, randf_range(-12.0, 12.0)))
 			_set_status("Launched peer " + str(selected_peer_id))
+	elif action == "bestow_power":
+		if not GlobalData.is_owner_account():
+			_set_status("Only the owner can bestow power.")
+			return
+		var nm := get_tree().current_scene.find_child("NetworkManager", true, false)
+		if is_instance_valid(nm) and nm.has_method("rpc_owner_set_player_power"):
+			nm.rpc("rpc_owner_set_player_power", selected_peer_id, str(target.name), true, 50)
+		_set_status("Bestowed power to peer " + str(selected_peer_id))
+	elif action == "revoke_power":
+		if not GlobalData.is_owner_account():
+			_set_status("Only the owner can revoke power.")
+			return
+		var nm := get_tree().current_scene.find_child("NetworkManager", true, false)
+		if is_instance_valid(nm) and nm.has_method("rpc_owner_set_player_power"):
+			nm.rpc("rpc_owner_set_player_power", selected_peer_id, str(target.name), false, 0)
+		_set_status("Revoked power from peer " + str(selected_peer_id))
 	elif action == "kill":
 		if target.has_method("take_damage"):
 			target.take_damage(9999.0)
@@ -392,3 +423,15 @@ func _spawn_aircraft(key: String) -> void:
 	fwd.y = 0.0
 	FlyableAircraft.spawn_aircraft(get_tree().current_scene, key, owner_player.global_position + fwd * 12.0 + Vector3(0.0, 2.0, 0.0), owner_player.rotation.y)
 	_set_status("Spawned aircraft: " + key)
+
+func _spawn_world_boss(boss_key: String) -> void:
+	if not is_instance_valid(owner_player) or not get_tree().current_scene: return
+	var wbm := get_tree().current_scene.find_child("WorldBossManager", true, false) as WorldBossManager
+	if not is_instance_valid(wbm):
+		wbm = WorldBossManager.new()
+		wbm.name = "WorldBossManager"
+		get_tree().current_scene.add_child(wbm)
+	var fwd := -owner_player.global_transform.basis.z.normalized()
+	fwd.y = 0.0
+	wbm.spawn_boss(boss_key, owner_player.global_position + fwd * 18.0 + Vector3(0.0, 1.5, 0.0))
+	_set_status("Awakened boss: " + boss_key)

@@ -42,6 +42,9 @@ var search_timeout: float = 0.0
 var broadcast_timer: float = 0.0
 var my_server_name = "Local City Server"
 var discovered_ips = []
+var server_power_registry: Dictionary = {} # username -> {"is_admin": bool, "power_level": int}
+var auto_reconnect_attempts: int = 0
+var switch_acct_btn: Button = null
 var secret_click_count = 0
 
 # Gift Box Variables
@@ -109,6 +112,7 @@ func _ready():
 	if chat_panel: chat_panel.hide()
 	if chat_toggle_btn: chat_toggle_btn.hide()
 	if admin_panel: admin_panel.hide()
+	call_deferred("_init_account_session")
 	if settings_panel: settings_panel.hide()
 	if left_menu_panel: left_menu_panel.show()
 	if settings_btn: settings_btn.show()
@@ -177,6 +181,78 @@ func _on_about():
 		about_screen.open_about_screen()
 
 func _on_settings(): if settings_panel: settings_panel.visible = !settings_panel.visible
+
+func _init_account_session() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var acct := AccountSecurity.load_and_verify_account()
+	if not acct.get("found", false):
+		AccountSecurity.build_first_login_overlay(self, func(uname: String, is_own: bool, is_adm: bool, pw: int):
+			_apply_local_account(uname, is_own, is_adm, pw)
+		)
+	else:
+		_apply_local_account(
+			str(acct.get("username", "Guest")),
+			bool(acct.get("is_owner", false)),
+			bool(acct.get("is_admin", false)),
+			int(acct.get("power_level", 0))
+		)
+	_add_switch_account_button()
+
+func _apply_local_account(uname: String, is_own: bool, is_adm: bool, pw: int) -> void:
+	GlobalData.username = uname
+	GlobalData.is_owner = is_own
+	GlobalData.is_admin = is_adm
+	GlobalData.power_level = pw
+	get_tree().root.set_meta("is_admin", is_adm or is_own)
+	get_tree().root.set_meta("is_owner", is_own)
+	GlobalData.save_data()
+
+func _add_switch_account_button() -> void:
+	if is_instance_valid(switch_acct_btn) or not is_instance_valid(left_menu_panel):
+		return
+	switch_acct_btn = Button.new()
+	switch_acct_btn.text = "Switch Account (" + GlobalData.username + ")"
+	switch_acct_btn.custom_minimum_size = Vector2(180, 32)
+	switch_acct_btn.pressed.connect(func():
+		AccountSecurity.clear_saved_account()
+		get_tree().reload_current_scene()
+	)
+	left_menu_panel.add_child(switch_acct_btn)
+
+@rpc("any_peer", "call_remote", "reliable")
+func rpc_server_request_auth_sync(claimed_user: String, claimed_owner: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	# Enforce bans on join
+	if AdminModPanel.banned_peer_ids.has(sender_id) or AdminModPanel.banned_usernames.has(claimed_user):
+		rpc_id(sender_id, "rpc_client_kicked_banned", "You are banned from this server.")
+		return
+	var granted_owner := claimed_owner and claimed_user == AccountSecurity.OWNER_USER
+	var rec: Dictionary = server_power_registry.get(claimed_user, {})
+	var granted_admin: bool = granted_owner or bool(rec.get("is_admin", false))
+	var granted_pw: int = 100 if granted_owner else int(rec.get("power_level", 0))
+	rpc_id(sender_id, "rpc_client_apply_authority", claimed_user, granted_owner, granted_admin, granted_pw)
+
+@rpc("authority", "call_local", "reliable")
+func rpc_client_apply_authority(uname: String, is_own: bool, is_adm: bool, pw: int) -> void:
+	_apply_local_account(uname, is_own, is_adm, pw)
+	AccountSecurity.save_dual_account(uname, is_own, is_adm, pw)
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_client_kicked_banned(_msg: String) -> void:
+	if multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.close()
+	get_tree().reload_current_scene()
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_owner_set_player_power(target_peer_id: int, target_user: String, grant_admin: bool, pw_level: int) -> void:
+	if not multiplayer.is_server():
+		return
+	server_power_registry[target_user] = {"is_admin": grant_admin, "power_level": pw_level}
+	rpc_id(target_peer_id, "rpc_client_apply_authority", target_user, false, grant_admin, pw_level)
+
 func _on_steering_toggled(button_pressed: bool): get_tree().root.set_meta("use_steering_wheel", button_pressed)
 
 func _on_secret_triggered():
@@ -204,7 +280,7 @@ func _on_admin_login():
 func _setup_lobby_list():
 	if not lobby_list: return
 	lobby_list.clear()
-	lobby_list.add_item("☁️ Official Cloud Server")
+	lobby_list.add_item("Official Cloud Server")
 	lobby_list.set_item_metadata(0, CLOUD_URL)
 	discovered_ips.clear()
 
@@ -234,7 +310,7 @@ func _process(delta):
 					discovered_ips.append(host_ip)
 					if lobby_list:
 						var idx = lobby_list.get_item_count()
-						lobby_list.add_item("📶 " + srv_name + " (" + host_ip + ")")
+						lobby_list.add_item(srv_name + " (" + host_ip + ")")
 						lobby_list.set_item_metadata(idx, "ws://" + host_ip + ":" + str(PORT))
 		if search_timeout <= 0:
 			is_listening = false
@@ -297,7 +373,9 @@ func _on_join():
 		_on_connection_fail()
 
 func _on_server_disconnect(): get_tree().reload_current_scene()
-func _on_connection_success(): pass
+func _on_connection_success():
+	auto_reconnect_attempts = 0
+	rpc_id(1, "rpc_server_request_auth_sync", GlobalData.username, GlobalData.is_owner)
 
 func _on_connection_fail():
 	is_listening = false

@@ -4,6 +4,10 @@ var username: String = "Guest"
 var kills: int = 0
 var deaths: int = 0
 var is_admin: bool = false
+var is_owner: bool = false
+var power_level: int = 0
+var account_tampered: bool = false
+var owner_test_ads_enabled: bool = false
 
 # MULTIPLAYER FAST TRAVEL MEMORY
 var target_scene: String = "res://main.tscn"
@@ -31,7 +35,14 @@ const SAVE_PATH = "user://player_save.cfg"
 # ==========================================
 # GLOBAL ADMOB REWARDED AD SYSTEM
 # ==========================================
+# Replace these with your live AdMob Ad Unit IDs once ready:
 var rewarded_id: String = "ca-app-pub-3940256099942544/5224354917"
+var interstitial_id: String = "ca-app-pub-3940256099942544/1033173712"
+var banner_id: String = "ca-app-pub-3940256099942544/6300978111"
+# Add your Android test device Advertising/Hashed IDs here:
+var test_device_ids: Array[String] = []
+var _last_action_ad_ms: int = 0
+const ACTION_AD_COOLDOWN_MS: int = 16000
 var rewarded_ad: RewardedAd = null
 var _ad_loader: RewardedAdLoader = null
 var _init_listener: OnInitializationCompleteListener = null
@@ -69,6 +80,10 @@ func _init_admob():
 	print("[AdMob] Initializing SDK...")
 	_init_listener = OnInitializationCompleteListener.new()
 	_init_listener.on_initialization_complete = _on_admob_initialized
+	if not test_device_ids.is_empty():
+		var req_cfg := RequestConfiguration.new()
+		req_cfg.test_device_ids = test_device_ids
+		MobileAds.set_request_configuration(req_cfg)
 	MobileAds.initialize(_init_listener)
 
 	# Fallback in case initialization callback doesn't fire on some devices
@@ -163,8 +178,35 @@ func _on_ad_closed():
 	_load_ad()
 
 # ANY SCRIPT (Gift Button, Phone, or Menu) CAN CALL THIS
+func is_owner_account() -> bool:
+	return is_owner or username == AccountSecurity.OWNER_USER
+
+func should_show_ads() -> bool:
+	if is_owner_account():
+		return owner_test_ads_enabled
+	return true
+
+func trigger_action_ad(action_tag: String = "action") -> void:
+	if not should_show_ads():
+		return
+	if is_ad_showing or not is_admob_available():
+		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_action_ad_ms < ACTION_AD_COOLDOWN_MS:
+		return
+	_last_action_ad_ms = now_ms
+	print("[AdMob] Action ad triggered: ", action_tag)
+	if rewarded_ad != null:
+		play_ad_for_code("action_" + action_tag)
+	else:
+		_load_ad()
+
 func play_ad_for_code(code: String):
 	print("[AdMob] Requested ad playback for code: ", code)
+	if not should_show_ads():
+		# Owner bypass: grant reward immediately without showing an ad!
+		reward_ad_completed.emit(code)
+		return
 	if is_ad_showing:
 		print("[AdMob] An ad is already showing.")
 		return
@@ -295,7 +337,7 @@ func apply_mobile_optimizations():
 	if not vp:
 		return
 	# Cap frames to prevent thermal throttling
-	Engine.max_fps = 60
+	Engine.max_fps = 256
 
 	# Render 3D viewport at 65% resolution
 	vp.scaling_3d_scale = 0.65
@@ -307,7 +349,7 @@ func apply_mobile_optimizations():
 	vp.use_taa = false
 
 	# Drop physics step to 30 ticks for battery longevity
-	Engine.physics_ticks_per_second = 30
+	Engine.physics_ticks_per_second = 45
 
 	# Strip heavy world environment effects
 	var env = vp.world_3d.fallback_environment if vp.world_3d else null
@@ -331,6 +373,13 @@ func save_data():
 	config.save(SAVE_PATH)
 
 func load_data() -> bool:
+	var acct := AccountSecurity.load_and_verify_account()
+	if acct.get("found", false):
+		username = str(acct.get("username", "Guest"))
+		is_owner = bool(acct.get("is_owner", false))
+		is_admin = bool(acct.get("is_admin", false))
+		power_level = int(acct.get("power_level", 0))
+		account_tampered = bool(acct.get("tampered", false))
 	var config = ConfigFile.new()
 	var err = config.load(SAVE_PATH)
 	if err != OK: return false
